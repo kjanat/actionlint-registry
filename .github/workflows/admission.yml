@@ -182,6 +182,7 @@ jobs:
       id-token: write
     # Data-only App pushes skip Pages; this call keeps deployment tied to completion.
     uses: $/.github/workflows/pages.yml
+    secrets: { REGISTRY_APP_PRIVATE_KEY: "${{ secrets.REGISTRY_APP_PRIVATE_KEY }}" }
 
   complete:
     needs: pages

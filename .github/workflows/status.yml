@@ -103,3 +103,4 @@ jobs:
     needs: update
     permissions: { contents: read, packages: write, pages: write, id-token: write }
     uses: $/.github/workflows/pages.yml
+    secrets: { REGISTRY_APP_PRIVATE_KEY: "${{ secrets.REGISTRY_APP_PRIVATE_KEY }}" }

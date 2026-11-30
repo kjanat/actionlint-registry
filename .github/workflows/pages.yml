@@ -11,6 +11,10 @@ on:
         description: Deploy the registry writer's committed records.
         type: boolean
         default: false
+    secrets:
+      REGISTRY_APP_PRIVATE_KEY:
+        description: The publish job signs a registry App token with this key to store snapshot attestations.
+        required: true
 
 permissions: {}
 cache-mode: none

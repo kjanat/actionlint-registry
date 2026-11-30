@@ -232,3 +232,4 @@ jobs:
     permissions: { contents: read, packages: write, pages: write, id-token: write }
     uses: $/.github/workflows/pages.yml
     with: { registry-publication: true }
+    secrets: { REGISTRY_APP_PRIVATE_KEY: "${{ secrets.REGISTRY_APP_PRIVATE_KEY }}" }
