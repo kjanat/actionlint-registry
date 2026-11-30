@@ -27,8 +27,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: { contents: read }
+    outputs:
+      revision: ${{ steps.checkout.outputs.commit }}
+      timestamp: ${{ steps.export.outputs.timestamp }}
+      artifact-id: ${{ steps.pages-artifact.outputs.artifact_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout
         with:
           # Read after queue admission so a delayed run cannot republish an older index.
           ref: ${{ github.event.repository.default_branch }}
@@ -61,6 +66,7 @@ jobs:
       - name: Copy schema files
         run: cp schemas/*.schema.json dist/schemas/
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        id: pages-artifact
         with: { path: dist }
 
   deploy:
@@ -76,3 +82,44 @@ jobs:
     steps:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
         id: deployment
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.build.outputs.revision }}
+          persist-credentials: false
+      - uses: kjanat/mise-action@ba8cdde9e7e3d26d190654d59b29bfeef2fb285c # v6
+        with: { install_args: oras, cache: false }
+      - name: Download the Pages tarball
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/pages-snapshot
+      - name: Publish the Pages tarball to GHCR
+        working-directory: ${{ runner.temp }}/pages-snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ needs.build.outputs.revision }}
+          TIMESTAMP: ${{ needs.build.outputs.timestamp }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          created="${TIMESTAMP:0:4}-${TIMESTAMP:4:2}-${TIMESTAMP:6:2}T${TIMESTAMP:9:2}:${TIMESTAMP:11:2}:${TIMESTAMP:13:2}Z"
+          printf '%s' "$GH_TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          gzip -n -c artifact.tar >artifact.tar.gz
+          digest="$(oras push "$image:run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT,$TIMESTAMP,latest" \
+            --artifact-type application/vnd.github.pages.snapshot.v1 \
+            --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --annotation "org.opencontainers.image.revision=$REVISION" \
+            --annotation "org.opencontainers.image.created=$created" \
+            --annotation "dev.kjanat.actionlint.pages.run=$run_url" \
+            --annotation "dev.kjanat.actionlint.pages.artifact-id=$ARTIFACT_ID" \
+            --format go-template='{{.digest}}' \
+            artifact.tar.gz:application/vnd.oci.image.layer.v1.tar+gzip)"
+          printf "Published \`%s@%s\` as \`run-%s-%s\`, \`%s\` and \`latest\`.\n" "$image" "$digest" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$TIMESTAMP" >>"$GITHUB_STEP_SUMMARY"

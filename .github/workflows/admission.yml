@@ -177,6 +177,7 @@ jobs:
     needs: publish
     permissions:
       contents: read
+      packages: write
       pages: write
       id-token: write
     # Data-only App pushes skip Pages; this call keeps deployment tied to completion.
