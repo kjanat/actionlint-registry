@@ -107,3 +107,17 @@ test('HTTP JSON decoding enforces content type, size and valid UTF-8', async () 
 		),
 	).rejects.toThrow('The request body is not valid JSON.');
 });
+
+test('HTTP preflight passes signed GitHub webhook deliveries to the stateless handler', () => {
+	const webhook = `${policy.REGISTRY_ORIGIN}/v1/github/webhooks`;
+	expect(preflight(new Request(webhook, { method: 'POST' }), policy)).toBeUndefined();
+	expect(preflight(new Request(webhook), policy)?.status).toBe(404);
+	expect(preflight(new Request(webhook, { method: 'PUT' }), policy)?.status).toBe(404);
+	expect(preflight(new Request(`${webhook}/`, { method: 'POST' }), policy)?.status).toBe(404);
+	expect(preflight(new Request(`${webhook}?ref=1`, { method: 'POST' }), policy)?.status).toBe(400);
+	expect(preflight(new Request('https://evil.example/v1/github/webhooks', { method: 'POST' }), policy)?.status)
+		.toBe(400);
+	expect(
+		preflight(new Request(webhook, { method: 'POST' }), { ...policy, REGISTRY_REPOSITORY_ID: '' })?.status,
+	).toBe(503);
+});

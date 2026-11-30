@@ -1,28 +1,34 @@
 # Registry GitHub App
 
 The `actionlint-plugin-registry` GitHub App starts validation workflows and commits
-accepted plugin records under its own bot identity. It is owned by `kjanat` and
-needs access only to `kjanat/actionlint-registry`. Plugin publishers do not
-install the App. Their CI jobs authorize submissions through OIDC.
+accepted plugin records under its own bot identity. It also reviews deployments to
+the `registry` environment as a custom deployment protection rule. It is owned by
+`kjanat` and needs access only to `kjanat/actionlint-registry`. Plugin publishers
+do not install the App. Their CI jobs authorize submissions through OIDC.
 
 ## Permissions
 
 The App requires the following repository permissions:
 
-| Permission | Access         | Purpose                                                                 |
-| ---------- | -------------- | ----------------------------------------------------------------------- |
-| Actions    | Read and write | Start the registry validation workflow.                                 |
-| Contents   | Read and write | Commit and push accepted version records.                               |
-| Metadata   | Read-only      | Identify the repository. GitHub includes this permission automatically. |
+| Permission  | Access         | Purpose                                                                          |
+| ----------- | -------------- | -------------------------------------------------------------------------------- |
+| Actions     | Read and write | Start the registry validation workflow and read deployment protection rule runs. |
+| Contents    | Read and write | Commit and push accepted version records.                                        |
+| Deployments | Read and write | Approve or reject runs that deploy to the `registry` environment.                |
+| Metadata    | Read-only      | Identify the repository. GitHub includes this permission automatically.          |
 
-The App does not need organization or account permissions. Webhooks, OAuth user
-authorization, and device authorization are disabled. Install it on the registry
-repository only.
+The App does not need organization or account permissions. The App subscribes to
+the Deployment protection rule event. Its webhook URL is
+`https://registry.actionlint.kjanat.dev/v1/github/webhooks`. Its webhook secret
+equals the `GITHUB_WEBHOOK_SECRET` Worker secret. OAuth user authorization and
+device authorization are disabled. Install the App on the registry repository only.
 
-The Worker requests an installation token with Actions write permission. The
-publication job separately requests a token with Contents write permission. Both
-tokens are restricted to the registry repository. The App's private keys can request
-either permission, so keep them out of jobs that execute publisher plugins.
+The Worker requests an installation token with Actions write permission to start
+admission. It requests a separate token with Deployments write permission to review
+a deployment. The publication job requests a token with Contents write permission.
+All three tokens are restricted to the registry repository. The App's private keys
+can request any of these permissions, so keep them out of jobs that execute
+publisher plugins.
 
 ## Configure the deployment
 
@@ -51,6 +57,11 @@ Configure these values for the Cloudflare Worker:
 | `GITHUB_APP_CLIENT_ID`       | Worker secret or variable | Use the same App client ID.                          |
 | `GITHUB_APP_INSTALLATION_ID` | Worker secret or variable | Use the installation ID for the registry repository. |
 | `GITHUB_APP_PRIVATE_KEY`     | Worker secret             | Use the private key created for the Worker.          |
+| `GITHUB_WEBHOOK_SECRET`      | Worker secret             | Use the webhook secret from the App settings.        |
+
+Enable the App under Deployment protection rules in the settings of the
+repository's `registry` environment. The [Worker README](../worker/README.md#deployment-protection-rule)
+lists the runs that the Worker approves.
 
 The Worker also checks `REGISTRY_REPOSITORY_ID` against the expected registry
 repository. Publisher requests cannot select another repository, workflow, branch,

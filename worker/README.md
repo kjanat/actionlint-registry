@@ -23,13 +23,14 @@ Do not commit publisher tokens, GitHub App keys or Cloudflare credentials.
 
 ## HTTP API
 
-| Request                         | Token     | Purpose                          |
-| ------------------------------- | --------- | -------------------------------- |
-| `POST /v1/submissions`          | publisher | Queue a release                  |
-| `GET /v1/submissions/<id>`      | none      | Read the status                  |
-| `POST /v1/claims`               | validator | Claim the next submission        |
-| `POST /v1/claims/<id>/complete` | validator | Report `published` or `rejected` |
-| `GET /health`                   | none      | Returns `{"status":"ok"}`        |
+| Request                         | Token     | Purpose                                |
+| ------------------------------- | --------- | -------------------------------------- |
+| `POST /v1/submissions`          | publisher | Queue a release                        |
+| `GET /v1/submissions/<id>`      | none      | Read the status                        |
+| `POST /v1/claims`               | validator | Claim the next submission              |
+| `POST /v1/claims/<id>/complete` | validator | Report `published` or `rejected`       |
+| `POST /v1/github/webhooks`      | signature | Review a `registry` environment deploy |
+| `GET /health`                   | none      | Returns `{"status":"ok"}`              |
 
 A submission looks like this:
 
@@ -61,6 +62,38 @@ asset bytes can never change. New bytes need a new tag.
   submission. Workers Logs records `registry-dispatch-succeeded` and
   `registry-dispatch-failed` events with the submission ID.
 
+## Deployment protection rule
+
+The GitHub App gates the `registry` environment as a custom deployment protection
+rule. GitHub sends each `deployment_protection_rule` event to
+`POST /v1/github/webhooks`. The Worker checks the `X-Hub-Signature-256` header
+against the `GITHUB_WEBHOOK_SECRET` Worker secret. It then posts its verdict to the
+run's callback with an installation token limited to Deployments write.
+
+The Worker approves a run when all three conditions hold:
+
+- The environment is `registry`.
+- The ref is `refs/heads/master`.
+- The workflow event is `push`, `schedule` or `workflow_dispatch`.
+
+The Worker rejects every other run with a comment that names the failed condition.
+The Worker answers a delivery with one of these statuses:
+
+| Status | Meaning                                                                                             |
+| ------ | --------------------------------------------------------------------------------------------------- |
+| `200`  | GitHub accepted the verdict, or the event was `ping`.                                               |
+| `202`  | The Worker ignored another event or action.                                                         |
+| `400`  | The body holds invalid JSON, or the payload names another installation, repository or callback URL. |
+| `401`  | The signature is missing or invalid.                                                                |
+| `413`  | The body exceeds 1 MiB.                                                                             |
+| `502`  | GitHub refused the token request or the verdict.                                                    |
+| `503`  | The Worker configuration is missing or malformed.                                                   |
+
+GitHub marks a delivery with a `4xx` or `5xx` status as failed. A maintainer can
+redeliver it from the App's advanced settings. A job without a verdict waits up to
+30 days and then fails. Workers Logs records `registry-deployment-review-succeeded`
+and `registry-deployment-review-failed` events with the run ID and the verdict.
+
 ## Checks
 
 ```sh
@@ -76,4 +109,5 @@ Run `bunx wrangler deploy` in this directory. A deploy applies the observability
 settings in `wrangler.jsonc` over the dashboard's settings.
 
 Renaming this repository requires a matching change to the GitHub App dispatcher,
-the validator workflow identity, the Go vanity metadata and `REGISTRY_WORKFLOW_REF`.
+the deployment protection rule callback pattern, the validator workflow identity,
+the Go vanity metadata and `REGISTRY_WORKFLOW_REF`.

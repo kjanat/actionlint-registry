@@ -1,15 +1,16 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Policy } from '#auth';
 import { bearer, consumer, publisher, verify } from '#auth';
-import type { GitHubAppConfig } from '#github-app';
 import { dispatchAdmission } from '#github-app';
-import { errorResponse, json, preflight } from '#http';
+import type { GitHubWebhookConfig } from '#github-webhook';
+import { handleGitHubWebhookDelivery } from '#github-webhook';
+import { errorResponse, githubWebhookPath, json, preflight } from '#http';
 import { body, digest, exactKeys, HttpError, object, submission, text } from '#model';
 import { DispatchOutbox, dispatchNotification, submitWithWakeup } from '#outbox';
 import type { Database } from '#store';
 import { InboxStore } from '#store';
 
-interface Env extends Policy, GitHubAppConfig {
+interface Env extends Policy, GitHubWebhookConfig {
 	INBOX: DurableObjectNamespace<PublicationInbox>;
 }
 
@@ -134,6 +135,9 @@ export default {
 	async fetch(request: Request, env: Env): Promise<Response> {
 		const rejected = preflight(request, env);
 		if (rejected) return rejected;
+		if (new URL(request.url).pathname === githubWebhookPath) {
+			return handleGitHubWebhookDelivery(request, env);
+		}
 		return env.INBOX.getByName('publication-inbox-v1').fetch(request);
 	},
 } satisfies ExportedHandler<Env>;
