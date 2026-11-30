@@ -1,5 +1,6 @@
+import { getRef } from 'git-remote-refs';
 import type { Identity } from '#model';
-import { HttpError, object, text } from '#model';
+import { HttpError, text } from '#model';
 
 export type PublisherRepositoryFetch = (request: Request) => Promise<Response>;
 
@@ -8,50 +9,27 @@ export async function resolvePublisherDefaultBranch(
 	fetchRepository: PublisherRepositoryFetch = request => fetch(request),
 ): Promise<string> {
 	try {
-		const response = await fetchRepository(new Request(
-			`https://api.github.com/repos/${identity.repository}`,
-			{
-				redirect: 'manual',
-				signal: AbortSignal.timeout(5000),
-				headers: {
-					accept: 'application/vnd.github+json',
-					'user-agent': 'actionlint-registry',
-					'x-github-api-version': '2026-03-10',
-				},
-			},
-		));
-		if (response.status !== 200 || response.body === null) {
-			await response.body?.cancel();
-			throw new Error('Repository lookup failed');
-		}
-		const reader = response.body.getReader();
-		const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false });
-		let bytes = 0;
-		let document = '';
-		try {
-			for (;;) {
-				const chunk = await reader.read();
-				if (chunk.done) break;
-				bytes += chunk.value.byteLength;
-				if (bytes > 65536) {
-					await reader.cancel();
-					throw new Error('Repository response exceeds limit');
+		const repositoryURL = `https://github.com/${identity.repository}.git`;
+		const head = await getRef(repositoryURL, 'HEAD', {
+			signal: AbortSignal.timeout(5000),
+			maxResponseBytes: 65536,
+			fetch: async (url, options) => {
+				if (
+					!(options.method === 'GET' && url === `${repositoryURL}/info/refs?service=git-upload-pack`)
+					&& !(options.method === 'POST' && url === `${repositoryURL}/git-upload-pack`)
+				) throw new Error('Unexpected Git transport request');
+				const request = new Request(url, { ...options, redirect: 'manual' });
+				const response = await fetchRepository(request);
+				if (response.status !== 200 || response.redirected) {
+					await response.body?.cancel();
+					throw new Error('Git request failed');
 				}
-				document += decoder.decode(chunk.value, { stream: true });
-			}
-			document += decoder.decode();
-		} finally {
-			reader.releaseLock();
-		}
-		const repository = object(JSON.parse(document));
-		const owner = object(repository.owner);
-		if (
-			repository.private !== false
-			|| !Number.isSafeInteger(repository.id) || String(repository.id) !== identity.repository_id
-			|| !Number.isSafeInteger(owner.id) || String(owner.id) !== identity.owner_id
-			|| text(repository.full_name, 256).toLowerCase() !== identity.repository
-		) throw new Error('Repository identity disagrees with publisher');
-		return text(repository.default_branch, 512);
+				return response;
+			},
+		});
+		const target = head?.symrefTarget;
+		if (target === undefined || !target.startsWith('refs/heads/')) throw new Error('HEAD is not a branch symref');
+		return text(target.slice('refs/heads/'.length), 512);
 	} catch {
 		throw new HttpError(403, 'The publisher repository default branch could not be verified.');
 	}

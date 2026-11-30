@@ -44,32 +44,6 @@ const identity: Identity = {
 };
 const auth: Authorization = { identity, jti: 'one', expires: 10000 };
 
-test('repository lookup reservations persist and isolate publishers and hourly boundaries', () => {
-	const db = new Database(':memory:');
-	const inbox = store(db);
-	for (let i = 0; i < 30; i++) inbox.reservePublisherRepositoryLookup(identity, 3599);
-	const restarted = new InboxStore({
-		query: (sql, ...bindings) => {
-			if (sql.includes('CREATE TABLE')) {
-				db.exec(sql);
-				return [];
-			}
-			return db.query(sql).all(...bindings);
-		},
-		transaction: run => db.transaction(run)(),
-	});
-	expect(() => restarted.reservePublisherRepositoryLookup(identity, 3599)).toThrow('lookup hourly quota');
-	expect(() => restarted.reservePublisherRepositoryLookup({ ...identity, repository: 'renamed/repository' }, 3599))
-		.toThrow('lookup hourly quota');
-	expect(() => restarted.reservePublisherRepositoryLookup({ ...identity, repository_id: '11' }, 3599)).not.toThrow();
-	expect(() => restarted.reservePublisherRepositoryLookup({ ...identity, issuer: 'https://gitlab.com' }, 3599)).not
-		.toThrow();
-	expect(inbox.submit(s, auth, 'hash', 3599).status).toBe('pending');
-	expect(db.query('SELECT count FROM rates').all()).toEqual([{ count: 1 }]);
-	for (let i = 0; i < 30; i++) restarted.reservePublisherRepositoryLookup(identity, 3600);
-	expect(() => restarted.reservePublisherRepositoryLookup(identity, 3600)).toThrow('lookup hourly quota');
-});
-
 test('replay is idempotent; changed body or fresh-token digest/kind replacement rejected', async () => {
 	const inbox = store();
 	const hash = await digest(JSON.stringify(s));

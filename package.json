@@ -20,6 +20,7 @@
       "worker": {
         "@biomejs/biome": "2.6.9",
         "jose": "6.2.18",
+        "git-remote-refs": "0.1.1",
         "miniflare": "5.20261019.2-beta",
         "wrangler": "4.168.0"
       }

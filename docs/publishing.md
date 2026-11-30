@@ -280,18 +280,17 @@ point for publishers with an existing release workflow. It returns the submissio
 ID and current state; `pending` and `validating` require further observation.
 For GitHub, run it on the release tag or the repository’s current default branch.
 When running on the default branch, set `tag` to the existing release you are
-submitting. The Worker reads the default branch from GitHub repository metadata,
-and admission checks it again before accepting the release. Other branches are
+submitting. The Worker reads the default branch from the Git remote’s `HEAD`
+symbolic reference using `git-remote-refs`. The signed OIDC token supplies the
+repository ID, owner ID and public visibility. Admission verifies those IDs and
+the current default branch against GitHub before accepting the release. Other branches are
 rejected. The receipt retains the workflow commit separately from the release
 commit, so a newer default-branch workflow can submit an older release.
 The build-and-publish action described above still requires the release-tag ref.
 
-Default-branch authorization allows 30 GitHub repository lookups per publisher
-repository per UTC hour. Every attempted lookup counts, including repeated tokens,
-upstream failures and requests from other branches. Once exhausted, requests return
-HTTP 429 before contacting GitHub; retry in the next UTC hour. Each permitted
-lookup verifies the current default branch and repository IDs. Tag submissions
-do not use this budget. The successful-submission quota is separate.
+The Git lookup uses no GitHub REST metadata request. It has a five-second timeout
+and a 64 KiB limit for each response, and rejects redirects. Tag submissions skip
+the lookup. Existing submission quotas and token replay checks still apply.
 
 If the default branch changes while a submission is waiting for admission, submit
 the identical release metadata again from the new default branch with a fresh

@@ -78,3 +78,10 @@ settings in `wrangler.jsonc` over the dashboard's settings.
 
 Renaming this repository requires a matching change to the GitHub App dispatcher,
 the validator workflow identity, the Go vanity metadata and `REGISTRY_WORKFLOW_REF`.
+
+The Worker resolves the publisher default branch through Git `HEAD` with
+`git-remote-refs`; repository IDs and visibility come from the verified OIDC
+token. Admission rechecks repository identity and the default branch. The build
+copies the installed package's WebAssembly binary into ignored `.generated/`
+output and imports it as a static Worker module. `prepare`, `typecheck`, and
+Wrangler's build command regenerate that file from the installed package.

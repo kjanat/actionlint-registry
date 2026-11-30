@@ -18,7 +18,6 @@ CREATE INDEX IF NOT EXISTS pending ON submissions(status, created);
 CREATE INDEX IF NOT EXISTS publisher_status ON submissions(publisher, status);
 CREATE TABLE IF NOT EXISTS replay (token_key TEXT PRIMARY KEY, body_hash TEXT NOT NULL, submission_id TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS rates (publisher TEXT NOT NULL, hour INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(publisher, hour));
-CREATE TABLE IF NOT EXISTS publisher_repository_lookup_rates (publisher TEXT NOT NULL, hour INTEGER NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(publisher, hour));
 CREATE TABLE IF NOT EXISTS dispatch_outbox (
  submission_id TEXT PRIMARY KEY, next_attempt INTEGER NOT NULL,
  attempts INTEGER NOT NULL DEFAULT 0, expires INTEGER NOT NULL
@@ -88,27 +87,6 @@ function response(value: Record<string, unknown>): SubmissionStatus {
 export class InboxStore {
 	constructor(private readonly db: Database) {
 		db.query(schema);
-	}
-
-	reservePublisherRepositoryLookup(identity: Identity, now: number): void {
-		this.db.transaction(() => {
-			const publisher = JSON.stringify([identity.issuer, identity.repository_id]);
-			const hour = Math.floor(now / 3600);
-			this.db.query('DELETE FROM publisher_repository_lookup_rates WHERE hour < ?', hour - 48);
-			const rate = this.db.query(
-				'SELECT count AS n FROM publisher_repository_lookup_rates WHERE publisher=? AND hour=?',
-				publisher,
-				hour,
-			)[0];
-			if (rate !== undefined && count(rate) >= 30) {
-				throw new HttpError(429, 'The publisher repository lookup hourly quota has been exceeded.');
-			}
-			this.db.query(
-				'INSERT INTO publisher_repository_lookup_rates VALUES (?,?,1) ON CONFLICT(publisher,hour) DO UPDATE SET count=count+1',
-				publisher,
-				hour,
-			);
-		});
 	}
 
 	submit(

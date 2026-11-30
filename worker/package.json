@@ -9,12 +9,13 @@
     "check:bundle": "wrangler deploy --dry-run --outdir .dry-run",
     "deploy": "wrangler deploy",
     "lint": "biome lint --error-on-warnings",
-    "prepare": "wrangler types",
+    "prepare": "bun scripts/prepare-git-remote-refs-wasm.ts && wrangler types",
     "test": "bun test",
     "test:runtime": "node scripts/runtime-dispatch.ts && node scripts/runtime-recovery.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun scripts/prepare-git-remote-refs-wasm.ts && tsc --noEmit"
   },
   "dependencies": {
+    "git-remote-refs": "catalog:worker",
     "jose": "catalog:worker"
   },
   "devDependencies": {

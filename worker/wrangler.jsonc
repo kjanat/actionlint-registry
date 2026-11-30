@@ -4,6 +4,8 @@
   "account_id": "83a61abe8741defe835d035b1f4e49af",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-18",
+  "compatibility_flags": ["nodejs_compat"],
+  "build": { "command": "bun scripts/prepare-git-remote-refs-wasm.ts" },
   "workers_dev": false,
   "preview_urls": false,
   "observability": {
