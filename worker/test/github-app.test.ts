@@ -195,6 +195,19 @@ describe('GitHub App dispatch', () => {
 		}
 	});
 
+	test('It classifies a missing App binding as a configuration failure before signing.', async () => {
+		for (const binding of ['GITHUB_APP_CLIENT_ID', 'GITHUB_APP_INSTALLATION_ID']) {
+			const input = config();
+			Reflect.deleteProperty(input, binding);
+			let calls = 0;
+			await expect(dispatchAdmission(input, async () => {
+				calls++;
+				return Response.json({});
+			})).rejects.toMatchObject({ details: { code: 'invalid', stage: 'configuration' } });
+			expect(calls).toBe(0);
+		}
+	});
+
 	test('It refuses installation tokens with extra permissions or a different repository.', async () => {
 		for (
 			const response of [

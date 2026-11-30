@@ -177,7 +177,9 @@ async function post<RequestStage extends string>(
 }
 
 export function isGitHubAppConfigurationWellFormed(config: GitHubAppConfig): boolean {
-	return /^[A-Za-z0-9_.-]{1,128}$/u.test(config.GITHUB_APP_CLIENT_ID)
+	return typeof config.GITHUB_APP_CLIENT_ID === 'string'
+		&& /^[A-Za-z0-9_.-]{1,128}$/u.test(config.GITHUB_APP_CLIENT_ID)
+		&& typeof config.GITHUB_APP_INSTALLATION_ID === 'string'
 		&& /^[1-9][0-9]{0,19}$/u.test(config.GITHUB_APP_INSTALLATION_ID)
 		&& config.REGISTRY_REPOSITORY_ID === repositoryID;
 }
