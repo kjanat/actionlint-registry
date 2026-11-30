@@ -35,16 +35,85 @@ const gh: JWTPayload = {
 	iat: 1999999700,
 };
 
+const defaultBranchClaims = {
+	...gh,
+	ref: 'refs/heads/release/current',
+	ref_type: 'branch',
+	sha: 'b'.repeat(40),
+	workflow_ref: 'acme/plugin/.github/workflows/release.yml@refs/heads/release/current',
+};
+const publisherRepository = {
+	id: 10,
+	full_name: 'Acme/Plugin',
+	private: false,
+	owner: { id: 20 },
+	default_branch: 'release/current',
+};
+
+test('default branch authorization preserves workflow identity and skips lookup for tags', async () => {
+	let requests = 0;
+	const lookup = async (request: Request): Promise<Response> => {
+		requests++;
+		expect(request.url).toBe('https://api.github.com/repos/acme/plugin');
+		expect(request.redirect).toBe('manual');
+		expect(request.headers.has('authorization')).toBe(false);
+		expect(request.signal).toBeDefined();
+		return Response.json(publisherRepository);
+	};
+	expect((await publisher(gh, s, lookup)).identity.default_branch).toBeUndefined();
+	expect(requests).toBe(0);
+	const authorized = await publisher(defaultBranchClaims, s, lookup);
+	expect(authorized.identity.default_branch).toBe('release/current');
+	expect(authorized.identity.commit).toBe('b'.repeat(40));
+	expect(requests).toBe(1);
+	for (const patch of [
+		{ repository: 'other/plugin' },
+		{ ref: 'refs/heads/feature', workflow_ref: 'acme/plugin/.github/workflows/release.yml@refs/heads/feature' },
+		{ workflow_ref: 'other/plugin/.github/workflows/release.yml@refs/heads/release/current' },
+		{ workflow_ref: 'acme/plugin/.github/workflows/release.yml@refs/heads/other' },
+		{ event_name: 'pull_request_target' },
+	]) {
+		await expect(publisher({ ...defaultBranchClaims, ...patch }, s, lookup)).rejects.toThrow();
+	}
+});
+
+test('default branch lookup rejects unavailable or inconsistent repository evidence without upstream details', async () => {
+	const responses = [
+		...[
+			{ id: 11 },
+			{ owner: { id: 21 } },
+			{ full_name: 'other/plugin' },
+			{ private: true },
+			{ default_branch: '' },
+			{ default_branch: null },
+			{ id: '10' },
+		].map(patch => Response.json({ ...publisherRepository, ...patch })),
+		new Response('upstream-secret', { status: 500 }),
+		new Response(null, { status: 302, headers: { location: 'https://other.example/secret' } }),
+		new Response('upstream-secret'),
+		new Response(' '.repeat(65537)),
+		new Response(new Uint8Array([255])),
+	];
+	for (const response of responses) {
+		await expect(publisher(defaultBranchClaims, s, async () => response)).rejects.toThrow(
+			'The publisher repository default branch could not be verified.',
+		);
+	}
+	await expect(publisher(defaultBranchClaims, s, async () => {
+		throw new Error('upstream-secret');
+	})).rejects.toThrow('The publisher repository default branch could not be verified.');
+});
+
 describe('publisher claims', () => {
-	test('accepts own public tag and rejects cross repository, PR and branch claims', () => {
-		expect(publisher(gh, s).identity.repository_id).toBe('10');
+	test('accepts own public tag and rejects foreign repositories, PR events and mismatched ref types', async () => {
+		expect((await publisher(gh, s)).identity.repository_id).toBe('10');
 		for (
 			const sub of [
 				'repo:acme@20/plugin@10:ref:refs/tags/v1',
 				'custom:publisher:subject',
 			]
 		) {
-			expect(publisher({ ...gh, sub }, s).identity.subject).toBe(sub);
+			expect((await publisher({ ...gh, sub }, s)).identity.subject).toBe(sub);
 		}
 		for (
 			const patch of [
@@ -56,10 +125,10 @@ describe('publisher claims', () => {
 				{ workflow_ref: 'acme/other/.github/workflows/release.yml@refs/tags/v1' },
 			]
 		) {
-			expect(() => publisher({ ...gh, ...patch }, s)).toThrow();
+			await expect(publisher({ ...gh, ...patch }, s)).rejects.toThrow();
 		}
 	});
-	test('GitLab uses job project identity and denies MR or foreign configuration', () => {
+	test('GitLab uses job project identity and denies MR or foreign configuration', async () => {
 		const gl: JWTPayload = {
 			iss: gitlabIssuer,
 			sub: 'project_id:10:ref_type:tag:ref:v1',
@@ -87,9 +156,9 @@ describe('publisher claims', () => {
 			provider: 'gitlab',
 			repository: 'acme/group/plugin',
 		});
-		expect(publisher(gl, input).identity.repository_id).toBe('10');
+		expect((await publisher(gl, input)).identity.repository_id).toBe('10');
 		expect(
-			publisher({ ...gl, sub: 'custom:gitlab:subject' }, input).identity
+			(await publisher({ ...gl, sub: 'custom:gitlab:subject' }, input)).identity
 				.subject,
 		).toBe('custom:gitlab:subject');
 		for (
@@ -102,7 +171,7 @@ describe('publisher claims', () => {
 				{ ci_config_sha: 'b'.repeat(40) },
 			]
 		) {
-			expect(() => publisher({ ...gl, ...patch }, input)).toThrow();
+			await expect(publisher({ ...gl, ...patch }, input)).rejects.toThrow();
 		}
 	});
 	test('consumer exact repository ID, workflow, branch and safe event', () => {

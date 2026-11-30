@@ -14,7 +14,8 @@ Do not commit publisher tokens, GitHub App keys or Cloudflare credentials.
 - Publisher tokens use the audience `https://registry.actionlint.kjanat.dev`.
   Validator tokens use `https://registry.actionlint.kjanat.dev/validator`.
 - The Worker accepts GitHub Actions and GitLab.com tokens up to ten minutes old.
-- GitHub publishers run from a tag in their own public repository, on a `push`,
+- GitHub publishers run from the submitted release tag or the current default branch
+  in their own public repository, on a `push`,
   `release` or `workflow_dispatch` event. The Worker rejects pull request tokens.
 - GitLab publishers run a tag pipeline in a public project, triggered by `push` or
   `web`, with CI configuration from the same tag.

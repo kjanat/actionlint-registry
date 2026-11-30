@@ -62,7 +62,7 @@ func fixtureGitHub(t *testing.T, mutate func(*github.RepositoryRelease)) *GitHub
 		}
 		switch r.URL.Path {
 		case "/repos/publisher/plugin":
-			return response(r, `{"id":10,"full_name":"Publisher/Plugin","private":false,"owner":{"id":5}}`), nil
+			return response(r, `{"id":10,"full_name":"Publisher/Plugin","private":false,"default_branch":"release/current","owner":{"id":5}}`), nil
 		case "/repos/publisher/plugin/releases/tags/v1.0.0", "/repos/publisher/plugin/releases":
 			release := github.RepositoryRelease{
 				ID: 20, TagName: s.Tag, Immutable: new(true), PublishedAt: &github.Timestamp{Time: time.Now().UTC()},
@@ -285,4 +285,91 @@ func TestAPIBounds(t *testing.T) {
 
 func sampleReceipt() Receipt {
 	return Receipt{SchemaVersion: 1, ID: "00000000-0000-4000-8000-000000000001", Submission: sampleSubmission(), AuthorizedAt: time.Now().UTC(), Identity: PublisherIdentity{Issuer: issuer("github"), Subject: "repo:publisher/plugin:ref:refs/tags/v1.0.0", RepositoryID: "10", OwnerID: "5", Repository: "publisher/plugin", Ref: "refs/tags/v1.0.0", Commit: strings.Repeat("a", 40), Workflow: "publisher/plugin/.github/workflows/release.yml@refs/tags/v1.0.0", RunID: "1:1"}}
+}
+
+func defaultBranchReceipt() Receipt {
+	r := sampleReceipt()
+	r.Identity.DefaultBranch = "release/current"
+	r.Identity.Ref = "refs/heads/release/current"
+	r.Identity.Workflow = "publisher/plugin/.github/workflows/release.yml@" + r.Identity.Ref
+	r.Identity.Commit = strings.Repeat("b", 40)
+	return r
+}
+
+func TestDefaultBranchAdmissionPreservesIndependentCommits(t *testing.T) {
+	client := fixtureGitHub(t, func(*github.RepositoryRelease) {})
+	service := Service{Providers: map[string]ReleaseProvider{"github": client}, Inspect: artifact.Inspect}
+	index := EmptyIndex()
+	receipt := defaultBranchReceipt()
+	entry, err := admitEntry(service.Admit(t.Context(), &index, receipt))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.Commit != strings.Repeat("a", 40) || entry.Receipt.Identity.Commit != strings.Repeat("b", 40) {
+		t.Fatal("release and workflow commits were conflated", entry)
+	}
+	store := Store{Directory: filepath.Join(t.TempDir(), "plugins")}
+	if err := store.Merge(index); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := store.Load()
+	if err != nil || len(loaded.Entries) != 1 {
+		t.Fatal("branch receipt failed persistence", err)
+	}
+	if loaded.Entries[0].Receipt.Identity != receipt.Identity {
+		t.Fatal("stored authorization changed")
+	}
+	if _, err := Resolve(loaded, "github.com/publisher/plugin", receipt.Submission.Tag); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Admit(t.Context(), &loaded, receipt); err != nil {
+		t.Fatal("branch replay failed", err)
+	}
+	for name, mutate := range map[string]func(*Receipt){
+		"repository": func(r *Receipt) { r.Identity.RepositoryID = "11" },
+		"owner":      func(r *Receipt) { r.Identity.OwnerID = "6" },
+		"other branch": func(r *Receipt) {
+			r.Identity.DefaultBranch = "feature"
+			r.Identity.Ref = "refs/heads/feature"
+			r.Identity.Workflow = "publisher/plugin/.github/workflows/release.yml@" + r.Identity.Ref
+		},
+		"foreign workflow": func(r *Receipt) { r.Identity.Workflow = "other/plugin/.github/workflows/release.yml@" + r.Identity.Ref },
+		"different workflow ref": func(r *Receipt) {
+			r.Identity.Workflow = "publisher/plugin/.github/workflows/release.yml@refs/heads/feature"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			changed := receipt
+			mutate(&changed)
+			if _, err := service.Admit(t.Context(), &loaded, changed); err == nil {
+				t.Fatal("invalid branch authorization accepted during replay")
+			}
+		})
+	}
+	for _, currentDefaultBranch := range []string{"main", ""} {
+		service.Providers["github"] = defaultBranchOverrideProvider{client, currentDefaultBranch}
+		if _, err := service.Admit(t.Context(), &loaded, receipt); err == nil {
+			t.Fatal("renamed or missing default branch accepted during replay")
+		}
+		if err := loaded.Add(loaded.Entries[0]); err != nil {
+			t.Fatal("historical entry became invalid", err)
+		}
+	}
+	gitlabReceipt := receipt
+	gitlabReceipt.Submission.Provider = "gitlab"
+	gitlabReceipt.Identity.Issuer = issuer("gitlab")
+	if err := gitlabReceipt.Validate(); err == nil {
+		t.Fatal("GitLab branch receipt accepted")
+	}
+}
+
+type defaultBranchOverrideProvider struct {
+	ReleaseProvider
+	defaultBranch string
+}
+
+func (p defaultBranchOverrideProvider) ResolveRelease(ctx context.Context, submission Submission) (Release, error) {
+	release, err := p.ReleaseProvider.ResolveRelease(ctx, submission)
+	release.DefaultBranch = p.defaultBranch
+	return release, err
 }

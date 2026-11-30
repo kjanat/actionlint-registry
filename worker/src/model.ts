@@ -233,6 +233,7 @@ export interface Identity {
 	owner_id: string;
 	repository: string;
 	ref: string;
+	default_branch?: string;
 	commit: string;
 	workflow: string;
 	run_id: string;

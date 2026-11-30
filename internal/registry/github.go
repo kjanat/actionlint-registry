@@ -79,70 +79,75 @@ func assetURL(s Submission) string {
 
 // Resolve establishes identity from GitHub, not from plugin-authored metadata.
 func (g *GitHub) Resolve(ctx context.Context, s Submission) (Entry, *github.ReleaseAsset, error) {
+	release, asset, err := g.resolvePublicationRelease(ctx, s)
+	return release.Entry, asset, err
+}
+
+func (g *GitHub) resolvePublicationRelease(ctx context.Context, s Submission) (Release, *github.ReleaseAsset, error) {
 	if s.Provider != "github" {
-		return Entry{}, nil, errors.New("GitHub provider mismatch")
+		return Release{}, nil, errors.New("GitHub provider mismatch")
 	}
 	if err := s.Validate(); err != nil {
-		return Entry{}, nil, err
+		return Release{}, nil, err
 	}
 	owner, name, _ := strings.Cut(s.Repository, "/")
 	repo, _, err := g.api.Repositories.Get(ctx, owner, name)
 	if err != nil {
-		return Entry{}, nil, err
+		return Release{}, nil, err
 	}
 	if repo.GetID() <= 0 || repo.GetPrivate() || !strings.EqualFold(repo.GetFullName(), s.Repository) {
-		return Entry{}, nil, errors.New("repository must be public with matching canonical identity")
+		return Release{}, nil, errors.New("repository must be public with matching canonical identity")
 	}
 	if s.IsOCI() {
 		// A digest source still belongs to a real authenticated forge tag. It
 		// does not require a GitHub release or claim release immutability.
 		ref, _, err := g.api.Git.GetRef(ctx, owner, name, "tags/"+s.Tag)
 		if err != nil {
-			return Entry{}, nil, err
+			return Release{}, nil, err
 		}
 		if ref.GetRef() != "refs/tags/"+s.Tag {
-			return Entry{}, nil, reject("tag identity mismatch")
+			return Release{}, nil, reject("tag identity mismatch")
 		}
 		commit, _, err := g.api.Repositories.GetCommit(ctx, owner, name, "refs/tags/"+s.Tag, nil)
 		if err != nil {
-			return Entry{}, nil, err
+			return Release{}, nil, err
 		}
 		if !commitPattern.MatchString(commit.GetSHA()) || commit.GetCommit().GetCommitter().GetDate().IsZero() {
-			return Entry{}, nil, reject("invalid public GitHub tag commit")
+			return Release{}, nil, reject("invalid public GitHub tag commit")
 		}
-		return Entry{Submission: s, RepositoryID: repo.GetID(), OwnerID: repo.GetOwner().GetID(), Commit: commit.GetSHA(), URL: s.Artifact.Reference(), PublishedAt: commit.GetCommit().GetCommitter().GetDate().Time}, nil, nil
+		return Release{Entry: Entry{Submission: s, RepositoryID: repo.GetID(), OwnerID: repo.GetOwner().GetID(), Commit: commit.GetSHA(), URL: s.Artifact.Reference(), PublishedAt: commit.GetCommit().GetCommitter().GetDate().Time}, DefaultBranch: repo.GetDefaultBranch()}, nil, nil
 	}
 	release, _, err := g.api.Repositories.GetReleaseByTag(ctx, owner, name, s.Tag)
 	if err != nil {
-		return Entry{}, nil, err
+		return Release{}, nil, err
 	}
 	if release.GetID() <= 0 || release.GetDraft() || !release.GetImmutable() || release.GetTagName() != s.Tag || release.GetPublishedAt().IsZero() {
-		return Entry{}, nil, errors.New("release must be published and immutable, with matching tag")
+		return Release{}, nil, errors.New("release must be published and immutable, with matching tag")
 	}
 	var chosen *github.ReleaseAsset
 	for _, asset := range release.Assets {
 		if asset.GetName() == s.AssetName() {
 			if chosen != nil {
-				return Entry{}, nil, errors.New("duplicate release asset")
+				return Release{}, nil, errors.New("duplicate release asset")
 			}
 			chosen = asset
 		}
 	}
 	if chosen.GetID() <= 0 || chosen.GetState() != "uploaded" || chosen.GetSize() <= 0 || int64(chosen.GetSize()) > MaxArtifactBytes || chosen.GetDigest() != "sha256:"+s.Digest() {
-		return Entry{}, nil, errors.New("asset missing, oversized, incomplete, or SHA256 disagrees with GitHub")
+		return Release{}, nil, errors.New("asset missing, oversized, incomplete, or SHA256 disagrees with GitHub")
 	}
 	canonicalURL := strings.Replace(assetURL(s), strings.ToLower(s.Repository), repo.GetFullName(), 1)
 	if chosen.GetBrowserDownloadURL() != assetURL(s) && chosen.GetBrowserDownloadURL() != canonicalURL {
-		return Entry{}, nil, errors.New("asset URL does not match submitted release")
+		return Release{}, nil, errors.New("asset URL does not match submitted release")
 	}
 	commit, _, err := g.api.Repositories.GetCommit(ctx, owner, name, s.Tag, nil)
 	if err != nil {
-		return Entry{}, nil, err
+		return Release{}, nil, err
 	}
 	if !commitPattern.MatchString(commit.GetSHA()) {
-		return Entry{}, nil, errors.New("invalid release commit")
+		return Release{}, nil, errors.New("invalid release commit")
 	}
-	return Entry{Submission: s, RepositoryID: repo.GetID(), OwnerID: repo.GetOwner().GetID(), UpstreamImmutable: true, ReleaseID: release.GetID(), AssetID: chosen.GetID(), Commit: commit.GetSHA(), URL: assetURL(s), PublishedAt: release.GetPublishedAt().Time}, chosen, nil
+	return Release{Entry: Entry{Submission: s, RepositoryID: repo.GetID(), OwnerID: repo.GetOwner().GetID(), UpstreamImmutable: true, ReleaseID: release.GetID(), AssetID: chosen.GetID(), Commit: commit.GetSHA(), URL: assetURL(s), PublishedAt: release.GetPublishedAt().Time}, DefaultBranch: repo.GetDefaultBranch(), Size: int64(chosen.GetSize()), DownloadURL: chosen.GetBrowserDownloadURL()}, chosen, nil
 }
 
 func (g *GitHub) Download(ctx context.Context, s Submission, asset *github.ReleaseAsset, path string) (err error) {
@@ -187,11 +192,8 @@ func (g *GitHub) Candidates(ctx context.Context, s Source) ([]Submission, error)
 
 // ResolveRelease resolves a GitHub release using its repository and tag, rather than a publisher-supplied URL.
 func (g *GitHub) ResolveRelease(ctx context.Context, s Submission) (Release, error) {
-	entry, asset, err := g.Resolve(ctx, s)
-	if err != nil {
-		return Release{}, err
-	}
-	return Release{Entry: entry, Size: int64(asset.GetSize()), DownloadURL: asset.GetBrowserDownloadURL()}, nil
+	release, _, err := g.resolvePublicationRelease(ctx, s)
+	return release, err
 }
 func (g *GitHub) DownloadRelease(ctx context.Context, s Submission, r Release, path string) error {
 	if r.Entry.URL != assetURL(s) || (r.DownloadURL != assetURL(s) && !strings.EqualFold(r.DownloadURL, assetURL(s))) {

@@ -21,6 +21,8 @@ const workflow = `${repository}/.github/workflows/admission.yml@refs/heads/maste
 const keys = await generateKeyPair('RS256', { extractable: true });
 const jwk = { ...await exportJWK(keys.publicKey), kid: 'recovery', use: 'sig', alg: 'RS256' };
 const bundle = await readFile('.dry-run/index.js', 'utf8');
+let repositoryLookups = 0;
+let currentDefaultBranch = 'release/current';
 
 // Exercise signed tokens through the deployed handler in workerd.
 // The subclass advances retry time; authorization and lease checks still run.
@@ -68,6 +70,16 @@ const runtime = new Miniflare({
 			outboundService: {
 				type: 'fetcher',
 				handler: async (request: RuntimeRequest) => {
+					if (request.url === 'https://api.github.com/repos/acme/plugin') {
+						repositoryLookups++;
+						return Response.json({
+							id: 10,
+							full_name: 'acme/plugin',
+							owner: { id: 20 },
+							private: false,
+							default_branch: currentDefaultBranch,
+						});
+					}
 					assert.equal(request.url, 'https://token.actions.githubusercontent.com/.well-known/jwks');
 					return Response.json({ keys: [jwk] });
 				},
@@ -76,17 +88,17 @@ const runtime = new Miniflare({
 	}],
 });
 
-async function token(validator: boolean, run: string): Promise<string> {
+async function token(validator: boolean, run: string, branch?: string): Promise<string> {
 	const repo = validator ? repository : 'acme/plugin';
-	const ref = validator ? 'refs/heads/master' : 'refs/tags/v1.0.0';
+	const ref = validator ? 'refs/heads/master' : branch ? `refs/heads/${branch}` : 'refs/tags/v1.0.0';
 	return new SignJWT({
 		repository: repo,
 		repository_id: validator ? '1424600475' : '10',
 		repository_owner_id: '20',
 		repository_visibility: 'public',
 		ref,
-		ref_type: validator ? 'branch' : 'tag',
-		sha: 'a'.repeat(40),
+		ref_type: validator || branch ? 'branch' : 'tag',
+		sha: (branch ? 'b' : 'a').repeat(40),
 		workflow_ref: validator ? workflow : `${repo}/.github/workflows/release.yml@${ref}`,
 		run_id: run,
 		run_attempt: '1',
@@ -151,6 +163,54 @@ try {
 		'published',
 	);
 	assert.equal((await post(`/v1/claims/${id}/retry`, second, { lease_id: next.lease_id })).status, 'published');
+	assert.equal(repositoryLookups, 0);
+	const branchSubmission = {
+		schema_version: 1,
+		provider: 'github',
+		repository: 'acme/plugin',
+		tag: 'v2.0.0',
+		asset: 'plugin.wasm',
+		sha256: 'a'.repeat(64),
+		kind: 'core',
+	};
+	await post('/v1/submissions', await token(false, '101', 'feature'), branchSubmission, 403);
+	await post('/v1/submissions', await token(false, '102', 'release/current'), branchSubmission, 202);
+	const branchClaim = object((await post('/v1/claims', second, {})).claim);
+	const branchReceipt = object(branchClaim.receipt);
+	const branchIdentity = object(branchReceipt.identity);
+	assert.equal(branchIdentity.default_branch, 'release/current');
+	assert.equal(branchIdentity.ref, 'refs/heads/release/current');
+	assert.equal(branchIdentity.commit, 'b'.repeat(40));
+	assert.equal(object(branchReceipt.submission).tag, 'v2.0.0');
+	assert.equal(repositoryLookups, 2);
+	currentDefaultBranch = 'renamed/default';
+	const branchSubmissionID = text(branchReceipt.id);
+	await post(`/v1/claims/${branchSubmissionID}/complete`, second, {
+		lease_id: branchClaim.lease_id,
+		status: 'rejected',
+	});
+	await post('/v1/submissions', await token(false, '103', 'release/current'), branchSubmission, 403);
+	const refreshed = await post(
+		'/v1/submissions',
+		await token(false, '104', currentDefaultBranch),
+		branchSubmission,
+		202,
+	);
+	assert.equal(refreshed.id, branchSubmissionID);
+	assert.equal(refreshed.status, 'pending');
+	const refreshedClaim = object((await post('/v1/claims', second, {})).claim);
+	assert.notEqual(refreshedClaim.lease_id, branchClaim.lease_id);
+	assert.equal(object(object(refreshedClaim.receipt).identity).default_branch, currentDefaultBranch);
+	await post(`/v1/claims/${branchSubmissionID}/complete`, second, {
+		lease_id: branchClaim.lease_id,
+		status: 'published',
+	}, 403);
+	await post(`/v1/claims/${branchSubmissionID}/complete`, second, {
+		lease_id: refreshedClaim.lease_id,
+		status: 'published',
+	});
+	console.log('workerd renamed-default-branch rejection and fresh authorization recovery passed');
+	console.log('workerd default-branch submission, persisted claim, and feature-branch rejection passed');
 	console.log('workerd authenticated recovery and stale lease rejection passed');
 } finally {
 	await runtime.dispose();
