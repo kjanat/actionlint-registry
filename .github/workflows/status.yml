@@ -101,5 +101,5 @@ jobs:
           git push origin HEAD:refs/heads/master
   pages:
     needs: update
-    permissions: { contents: read, pages: write, id-token: write }
+    permissions: { contents: read, packages: write, pages: write, id-token: write }
     uses: $/.github/workflows/pages.yml
