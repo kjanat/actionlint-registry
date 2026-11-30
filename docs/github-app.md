@@ -9,20 +9,26 @@ install the App. Their CI jobs authorize submissions through OIDC.
 
 The App requires the following repository permissions:
 
-| Permission | Access         | Purpose                                                                 |
-| ---------- | -------------- | ----------------------------------------------------------------------- |
-| Actions    | Read and write | Start the registry validation workflow.                                 |
-| Contents   | Read and write | Commit and push accepted version records.                               |
-| Metadata   | Read-only      | Identify the repository. GitHub includes this permission automatically. |
+| Permission   | Access         | Purpose                                                                 |
+| ------------ | -------------- | ----------------------------------------------------------------------- |
+| Actions      | Read and write | Start the registry validation workflow.                                 |
+| Attestations | Read and write | Store the provenance attestation of each Pages snapshot.                |
+| Contents     | Read and write | Commit and push accepted version records.                               |
+| Metadata     | Read-only      | Identify the repository. GitHub includes this permission automatically. |
 
 The App does not need organization or account permissions. Webhooks, OAuth user
 authorization, and device authorization are disabled. Install it on the registry
 repository only.
 
 The Worker requests an installation token with Actions write permission. The
-publication job separately requests a token with Contents write permission. Both
-tokens are restricted to the registry repository. The App's private keys can request
-either permission, so keep them out of jobs that execute publisher plugins.
+publication job separately requests a token with Contents write permission. The
+Pages snapshot job requests a token with Attestations write permission. All three
+tokens are restricted to the registry repository. The App's private keys can
+request any of these permissions, so keep them out of jobs that execute publisher
+plugins.
+
+ghcr.io refuses the App's installation tokens for package writes. The Pages
+snapshot job pushes the image with its job token.
 
 ## Configure the deployment
 
