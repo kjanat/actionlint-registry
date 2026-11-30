@@ -27,8 +27,10 @@ extends = ["https://plugins.actionlint.kjanat.dev/tombi.toml"]
 The preset keeps Tombi's default catalogs, adds the registry's plugin configuration
 catalog, and applies the base actionlint schema to `actionlint.toml`.
 
-To validate settings for the exact plugins in your project, generate a schema from
-the project root.
+<details>
+<summary>Schema for the exact plugins in your project</summary>
+
+Generate a schema from the project root.
 
 ```sh
 actionlint config schema >.github/actionlint.local.schema.json
@@ -39,6 +41,8 @@ Add this directive at the top of `.github/actionlint.toml` to use that schema.
 ```toml
 #:schema ./actionlint.local.schema.json
 ```
+
+</details>
 
 ## Publishing
 
