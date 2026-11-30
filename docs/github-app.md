@@ -10,12 +10,12 @@ do not install the App. Their CI jobs authorize submissions through OIDC.
 
 The App requires the following repository permissions:
 
-| Permission  | Access         | Purpose                                                                          |
-| ----------- | -------------- | -------------------------------------------------------------------------------- |
-| Actions     | Read and write | Start the registry validation workflow and read deployment protection rule runs. |
-| Contents    | Read and write | Commit and push accepted version records.                                        |
-| Deployments | Read and write | Approve or reject runs that deploy to the `registry` environment.                |
-| Metadata    | Read-only      | Identify the repository. GitHub includes this permission automatically.          |
+| Permission  | Access         | Purpose                                                                                    |
+| ----------- | -------------- | ------------------------------------------------------------------------------------------ |
+| Actions     | Read and write | Start the registry validation workflow. GitHub requires read access for a protection rule. |
+| Contents    | Read and write | Commit and push accepted version records.                                                  |
+| Deployments | Read and write | Approve or reject runs that deploy to the `registry` environment.                          |
+| Metadata    | Read-only      | Identify the repository. GitHub includes this permission automatically.                    |
 
 The App does not need organization or account permissions. The App subscribes to
 the Deployment protection rule event. Its webhook URL is
