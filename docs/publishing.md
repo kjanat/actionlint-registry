@@ -286,6 +286,13 @@ rejected. The receipt retains the workflow commit separately from the release
 commit, so a newer default-branch workflow can submit an older release.
 The build-and-publish action described above still requires the release-tag ref.
 
+Default-branch authorization allows 30 GitHub repository lookups per publisher
+repository per UTC hour. Every attempted lookup counts, including repeated tokens,
+upstream failures and requests from other branches. Once exhausted, requests return
+HTTP 429 before contacting GitHub; retry in the next UTC hour. Each permitted
+lookup verifies the current default branch and repository IDs. Tag submissions
+do not use this budget. The successful-submission quota is separate.
+
 If the default branch changes while a submission is waiting for admission, submit
 the identical release metadata again from the new default branch with a fresh
 OIDC token. A rejected or exhausted submission can then receive a new authorization

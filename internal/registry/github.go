@@ -140,7 +140,7 @@ func (g *GitHub) resolvePublicationRelease(ctx context.Context, s Submission) (R
 	if chosen.GetBrowserDownloadURL() != assetURL(s) && chosen.GetBrowserDownloadURL() != canonicalURL {
 		return Release{}, nil, errors.New("asset URL does not match submitted release")
 	}
-	commit, _, err := g.api.Repositories.GetCommit(ctx, owner, name, s.Tag, nil)
+	commit, _, err := g.api.Repositories.GetCommit(ctx, owner, name, "refs/tags/"+s.Tag, nil)
 	if err != nil {
 		return Release{}, nil, err
 	}

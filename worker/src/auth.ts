@@ -1,6 +1,5 @@
 import type { JWTPayload, JWTVerifyGetKey } from 'jose';
 import { createRemoteJWKSet, decodeJwt, jwtVerify } from 'jose';
-import type { PublisherRepositoryFetch } from '#github-publisher-repository';
 import { resolvePublisherDefaultBranch } from '#github-publisher-repository';
 import type { AuthErrorCode, Authorization, Identity, Submission } from '#model';
 import { HttpError, text } from '#model';
@@ -116,7 +115,7 @@ function githubIdentity(p: JWTPayload): Identity {
 export async function publisher(
 	p: JWTPayload,
 	s: Submission,
-	fetchRepository?: PublisherRepositoryFetch,
+	resolveDefaultBranch: (identity: Identity) => Promise<string> = resolvePublisherDefaultBranch,
 ): Promise<Authorization> {
 	let identity: Identity;
 	if (s.provider === 'github') {
@@ -145,7 +144,7 @@ export async function publisher(
 			if (!identity.ref.startsWith('refs/heads/')) {
 				throw new HttpError(403, 'The publisher branch ref is invalid.');
 			}
-			identity.default_branch = await resolvePublisherDefaultBranch(identity, fetchRepository);
+			identity.default_branch = await resolveDefaultBranch(identity);
 			if (identity.ref !== `refs/heads/${identity.default_branch}`) {
 				throw new HttpError(403, 'The workflow must run on the publisher repository default branch.');
 			}

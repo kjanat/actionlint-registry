@@ -3,6 +3,7 @@ import type { Policy } from '#auth';
 import { bearer, consumer, publisher, verify } from '#auth';
 import type { GitHubAppConfig } from '#github-app';
 import { dispatchAdmission } from '#github-app';
+import { resolvePublisherDefaultBranch } from '#github-publisher-repository';
 import { errorResponse, json, preflight } from '#http';
 import { body, digest, exactKeys, HttpError, object, submission, text } from '#model';
 import { DispatchOutbox, dispatchNotification, submitWithWakeup } from '#outbox';
@@ -68,6 +69,10 @@ export class PublicationInbox extends DurableObject<Env> {
 				const auth = await publisher(
 					await verify(bearer(request), this.env.REGISTRY_ORIGIN),
 					parsed,
+					(identity) => {
+						this.store.reservePublisherRepositoryLookup(identity, now);
+						return resolvePublisherDefaultBranch(identity);
+					},
 				);
 				const hash = await digest(JSON.stringify(parsed));
 				return json(

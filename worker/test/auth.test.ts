@@ -3,6 +3,7 @@ import type { JWTPayload, JWTVerifyGetKey } from 'jose';
 import { generateKeyPair, SignJWT } from 'jose';
 import { consumer, githubIssuer, gitlabIssuer, publisher, verify } from '#auth';
 import { errorResponse } from '#http';
+import { resolvePublisherDefaultBranch } from '#github-publisher-repository';
 import type { AuthErrorCode } from '#model';
 import { HttpError, submission } from '#model';
 
@@ -60,9 +61,14 @@ test('default branch authorization preserves workflow identity and skips lookup 
 		expect(request.signal).toBeDefined();
 		return Response.json(publisherRepository);
 	};
-	expect((await publisher(gh, s, lookup)).identity.default_branch).toBeUndefined();
+	expect((await publisher(gh, s, identity => resolvePublisherDefaultBranch(identity, lookup))).identity.default_branch)
+		.toBeUndefined();
 	expect(requests).toBe(0);
-	const authorized = await publisher(defaultBranchClaims, s, lookup);
+	const authorized = await publisher(
+		defaultBranchClaims,
+		s,
+		identity => resolvePublisherDefaultBranch(identity, lookup),
+	);
 	expect(authorized.identity.default_branch).toBe('release/current');
 	expect(authorized.identity.commit).toBe('b'.repeat(40));
 	expect(requests).toBe(1);
@@ -73,7 +79,9 @@ test('default branch authorization preserves workflow identity and skips lookup 
 		{ workflow_ref: 'acme/plugin/.github/workflows/release.yml@refs/heads/other' },
 		{ event_name: 'pull_request_target' },
 	]) {
-		await expect(publisher({ ...defaultBranchClaims, ...patch }, s, lookup)).rejects.toThrow();
+		await expect(
+			publisher({ ...defaultBranchClaims, ...patch }, s, identity => resolvePublisherDefaultBranch(identity, lookup)),
+		).rejects.toThrow();
 	}
 });
 
@@ -95,13 +103,15 @@ test('default branch lookup rejects unavailable or inconsistent repository evide
 		new Response(new Uint8Array([255])),
 	];
 	for (const response of responses) {
-		await expect(publisher(defaultBranchClaims, s, async () => response)).rejects.toThrow(
+		await expect(
+			publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async () => response)),
+		).rejects.toThrow(
 			'The publisher repository default branch could not be verified.',
 		);
 	}
-	await expect(publisher(defaultBranchClaims, s, async () => {
+	await expect(publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async () => {
 		throw new Error('upstream-secret');
-	})).rejects.toThrow('The publisher repository default branch could not be verified.');
+	}))).rejects.toThrow('The publisher repository default branch could not be verified.');
 });
 
 describe('publisher claims', () => {

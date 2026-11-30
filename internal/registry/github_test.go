@@ -80,7 +80,7 @@ func fixtureGitHub(t *testing.T, mutate func(*github.RepositoryRelease)) *GitHub
 				data, err = json.Marshal(release)
 			}
 			return response(r, string(data)), err
-		case "/repos/publisher/plugin/commits/v1.0.0":
+		case "/repos/publisher/plugin/commits/refs/tags/v1.0.0":
 			return response(r, `{"sha":"`+strings.Repeat("a", 40)+`"}`), nil
 		default:
 			t.Errorf("unexpected request %s", r.URL)
@@ -151,6 +151,47 @@ func TestAdmissionAndImmutableIdentity(t *testing.T) {
 			mutate(&changed)
 			if err := index.Add(changed); err == nil {
 				t.Fatal("replaced immutable accepted identity")
+			}
+		})
+	}
+}
+
+func TestReleaseCommitUsesTagWhenBranchHasSameName(t *testing.T) {
+	client := fixtureGitHub(t, func(*github.RepositoryRelease) {})
+	httpClient := client.api.Client()
+	transport := httpClient.Transport
+	httpClient.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/repos/publisher/plugin/commits/v1.0.0":
+			return response(r, `{"sha":"`+strings.Repeat("c", 40)+`"}`), nil
+		case "/repos/publisher/plugin/commits/refs/tags/v1.0.0":
+			return response(r, `{"sha":"`+strings.Repeat("a", 40)+`"}`), nil
+		default:
+			return transport.RoundTrip(r)
+		}
+	})
+	var err error
+	client.api, err = github.NewClient(github.WithHTTPClient(httpClient))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := client.ResolveRelease(t.Context(), sampleSubmission())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if release.Entry.Commit != strings.Repeat("a", 40) {
+		t.Fatalf("release commit = %s; want tag commit %s instead of same-named branch", release.Entry.Commit, strings.Repeat("a", 40))
+	}
+	for name, receipt := range map[string]Receipt{"tag": sampleReceipt(), "default branch": defaultBranchReceipt()} {
+		t.Run(name, func(t *testing.T) {
+			index := EmptyIndex()
+			service := Service{Providers: map[string]ReleaseProvider{"github": client}, Inspect: artifact.Inspect}
+			admission, err := service.Admit(t.Context(), &index, receipt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if admission.Entry.Commit != strings.Repeat("a", 40) {
+				t.Fatal("admitted the same-named branch commit")
 			}
 		})
 	}
