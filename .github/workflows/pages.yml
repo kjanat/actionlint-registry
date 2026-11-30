@@ -87,9 +87,16 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions: { contents: read, packages: write }
+    permissions: { contents: read }
     environment: registry
     steps:
+      - name: Create registry bot package token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.REGISTRY_APP_CLIENT_ID }}
+          private-key: ${{ secrets.REGISTRY_APP_PRIVATE_KEY }}
+          permission-packages: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.build.outputs.revision }}
@@ -104,7 +111,8 @@ jobs:
       - name: Publish the Pages tarball to GHCR
         working-directory: ${{ runner.temp }}/pages-snapshot
         env:
-          GH_TOKEN: ${{ github.token }}
+          REGISTRY_BOT_TOKEN: ${{ steps.app-token.outputs.token }}
+          REGISTRY_BOT_LOGIN: ${{ steps.app-token.outputs.app-slug }}[bot]
           REVISION: ${{ needs.build.outputs.revision }}
           TIMESTAMP: ${{ needs.build.outputs.timestamp }}
           ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
@@ -112,7 +120,7 @@ jobs:
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
           created="${TIMESTAMP:0:4}-${TIMESTAMP:4:2}-${TIMESTAMP:6:2}T${TIMESTAMP:9:2}:${TIMESTAMP:11:2}:${TIMESTAMP:13:2}Z"
-          printf '%s' "$GH_TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$REGISTRY_BOT_TOKEN" | oras login ghcr.io --username "$REGISTRY_BOT_LOGIN" --password-stdin
           gzip -n -c artifact.tar >artifact.tar.gz
           digest="$(oras push "$image:run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT,$TIMESTAMP,latest" \
             --artifact-type application/vnd.github.pages.snapshot.v1 \
