@@ -16,6 +16,34 @@ actionlint check
 Commit the updated actionlint configuration. It pins the plugin version.
 Run `actionlint plugin sync` after cloning the project or in CI.
 
+## Plugin configuration schemas
+
+Add the registry preset to your project's `tombi.toml`.
+
+```toml
+extends = ["https://plugins.actionlint.kjanat.dev/tombi.toml"]
+```
+
+The preset keeps Tombi's default catalogs, adds the registry's plugin configuration
+catalog, and applies the base actionlint schema to `actionlint.toml`.
+
+<details>
+<summary>Schema for the exact plugins in your project</summary>
+
+Generate a schema from the project root.
+
+```sh
+actionlint config schema >.github/actionlint.local.schema.json
+```
+
+Add this directive at the top of `.github/actionlint.toml` to use that schema.
+
+```toml
+#:schema ./actionlint.local.schema.json
+```
+
+</details>
+
 ## Publishing
 
 Publish a release asset or OCI image. The registry verifies the publisher and
