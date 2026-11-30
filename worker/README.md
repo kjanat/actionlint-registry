@@ -77,6 +77,9 @@ The Worker approves a run when all three conditions hold:
 - The workflow event is `push`, `schedule` or `workflow_dispatch`.
 
 The Worker rejects every other run with a comment that names the failed condition.
+GitHub's payload names no workflow file. The Worker approves any job on master that
+targets `registry` from one of those events.
+
 The Worker answers a delivery with one of these statuses:
 
 | Status | Meaning                                                                                             |
