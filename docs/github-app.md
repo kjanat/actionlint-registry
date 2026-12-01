@@ -63,11 +63,11 @@ Configure these values for the Cloudflare Worker:
 
 Deploy the Worker with `GITHUB_WEBHOOK_SECRET`, redeliver the ping from the App’s
 Recent deliveries page, and confirm the Worker returns HTTP 200.
-After admission completion runs independently of Pages, enable the App under
-Deployment protection rules in the repository's `registry` environment. The [Worker README](../worker/README.md#deployment-protection-rule)
-lists the runs that the Worker approves. On the first real deployment delivery,
-inspect the `ref` field in Recent deliveries and verify that it is exactly
-`refs/heads/master` before relying on the gate.
+Configure the `registry` environment to allow only the branch `master` and zero tags,
+then enable the App under Deployment protection rules. GitHub enforces this policy
+before sending the deployment webhook, whose `ref` contains the short name `master`.
+The [Worker README](../worker/README.md#deployment-protection-rule) lists the runs
+that the Worker approves.
 
 The Worker also checks `REGISTRY_REPOSITORY_ID` against the expected registry
 repository. Publisher requests cannot select another repository, workflow, branch,

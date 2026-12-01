@@ -18,7 +18,7 @@ function payload(overrides: Record<string, unknown> = {}): Record<string, unknow
 		environment: 'registry',
 		event: 'push',
 		sha: 'a'.repeat(40),
-		ref: 'refs/heads/master',
+		ref: 'master',
 		deployment_callback_url: callbackURL,
 		deployment: null,
 		pull_requests: [],
@@ -41,45 +41,53 @@ describe('Deployment protection rule policy', () => {
 	const rows: PolicyRow[] = [
 		{
 			environmentName: 'registry',
-			gitRef: 'refs/heads/master',
+			gitRef: 'master',
 			triggeringEvent: 'push',
 			state: 'approved',
-			comment: 'The registry bot approved a push run on refs/heads/master.',
+			comment: 'The registry bot approved a push run on master.',
 		},
 		{
 			environmentName: 'registry',
-			gitRef: 'refs/heads/master',
+			gitRef: 'master',
 			triggeringEvent: 'schedule',
 			state: 'approved',
-			comment: 'The registry bot approved a schedule run on refs/heads/master.',
+			comment: 'The registry bot approved a schedule run on master.',
 		},
 		{
 			environmentName: 'registry',
-			gitRef: 'refs/heads/master',
+			gitRef: 'master',
 			triggeringEvent: 'workflow_dispatch',
 			state: 'approved',
-			comment: 'The registry bot approved a workflow_dispatch run on refs/heads/master.',
+			comment: 'The registry bot approved a workflow_dispatch run on master.',
 		},
 		...['pull_request', 'pull_request_target', 'workflow_run', 'workflow_call', 'release', 'repository_dispatch']
 			.map((triggeringEvent): PolicyRow => ({
 				environmentName: 'registry',
-				gitRef: 'refs/heads/master',
+				gitRef: 'master',
 				triggeringEvent,
 				state: 'rejected',
 				comment: 'The registry environment accepts push, schedule, workflow_dispatch runs only.',
 			})),
-		...['refs/heads/main', 'refs/heads/master-copy', 'refs/tags/master', 'refs/pull/1/merge', 'master']
+		...[
+			'feature',
+			'master-copy',
+			'refs/heads/master',
+			'refs/heads/main',
+			'refs/heads/master-copy',
+			'refs/tags/master',
+			'refs/pull/1/merge',
+		]
 			.map((gitRef): PolicyRow => ({
 				environmentName: 'registry',
 				gitRef,
 				triggeringEvent: 'push',
 				state: 'rejected',
-				comment: 'The registry environment accepts runs on refs/heads/master only.',
+				comment: 'The registry environment accepts runs on master only.',
 			})),
 		...['github-pages', 'Registry', 'registry ', 'constructor', '__proto__', 'toString']
 			.map((environmentName): PolicyRow => ({
 				environmentName,
-				gitRef: 'refs/heads/master',
+				gitRef: 'master',
 				triggeringEvent: 'push',
 				state: 'rejected',
 				comment: 'The registry bot has no deployment policy for this environment.',
@@ -105,7 +113,7 @@ describe('Deployment protection rule policy', () => {
 				gitRef: 'refs/pull/1/merge',
 				triggeringEvent: 'pull_request',
 			}).comment,
-		).toBe('The registry environment accepts runs on refs/heads/master only.');
+		).toBe('The registry environment accepts runs on master only.');
 	});
 });
 
@@ -114,7 +122,7 @@ describe('Deployment protection rule payload parsing', () => {
 		expect(parseDeploymentProtectionRuleRequest(payload(), expectedIdentity)).toEqual({
 			environmentName: 'registry',
 			triggeringEvent: 'push',
-			gitRef: 'refs/heads/master',
+			gitRef: 'master',
 			workflowRunID: '5678',
 		});
 		expect(

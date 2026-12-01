@@ -299,7 +299,7 @@ describe('GitHub App deployment protection rule review', () => {
 		workflowRunID: '5678',
 		environmentName: 'registry',
 		state: 'approved',
-		comment: 'The registry bot approved a push run on refs/heads/master.',
+		comment: 'The registry bot approved a push run on master.',
 	};
 
 	function deploymentsGrant(): Record<string, unknown> {
@@ -331,7 +331,7 @@ describe('GitHub App deployment protection rule review', () => {
 			expect(await request.json()).toEqual({
 				environment_name: 'registry',
 				state: 'approved',
-				comment: 'The registry bot approved a push run on refs/heads/master.',
+				comment: 'The registry bot approved a push run on master.',
 			});
 			return new Response(null, { status: 204 });
 		});

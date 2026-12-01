@@ -47,7 +47,7 @@ function payload(overrides: Record<string, unknown> = {}): Record<string, unknow
 		environment: 'registry',
 		event: 'push',
 		sha: 'a'.repeat(40),
-		ref: 'refs/heads/master',
+		ref: 'master',
 		deployment_callback_url:
 			'https://api.github.com/repos/kjanat/actionlint-registry/actions/runs/5678/deployment_protection_rule',
 		deployment: null,
@@ -295,7 +295,7 @@ describe('GitHub webhook deployment reviews', () => {
 		expect(await callback?.json()).toEqual({
 			environment_name: 'registry',
 			state: 'approved',
-			comment: 'The registry bot approved a push run on refs/heads/master.',
+			comment: 'The registry bot approved a push run on master.',
 		});
 		expect(logs).toEqual([
 			JSON.stringify({ event: 'registry-deployment-review-succeeded', run: '5678', state: 'approved' }),
@@ -307,7 +307,7 @@ describe('GitHub webhook deployment reviews', () => {
 			[
 				{ event: 'pull_request', ref: 'refs/pull/7/merge' },
 				'registry',
-				'The registry environment accepts runs on refs/heads/master only.',
+				'The registry environment accepts runs on master only.',
 			],
 			[
 				{ event: 'pull_request_target' },
@@ -338,7 +338,7 @@ describe('GitHub webhook deployment reviews', () => {
 			expect(await requests[1]?.json()).toEqual({
 				environment_name: environmentName,
 				state: 'rejected',
-				comment: `${comment} Received ref: ${overrides.ref ?? 'refs/heads/master'}.`,
+				comment: `${comment} Received ref: ${overrides.ref ?? 'master'}.`,
 			});
 		}
 	});
@@ -357,7 +357,7 @@ describe('GitHub webhook deployment reviews', () => {
 					environment_name: 'registry',
 					state: 'rejected',
 					comment: `The deployment request has a missing or invalid ${field}. Received ref: ${
-						field === 'ref' ? '(missing or invalid)' : 'refs/heads/master'
+						field === 'ref' ? '(missing or invalid)' : 'master'
 					}.`,
 				});
 			}
@@ -380,7 +380,7 @@ describe('GitHub webhook deployment reviews', () => {
 			expect(response.status).toBe(status === 204 ? 200 : 502);
 			expect(await requests[1]?.json()).toMatchObject({
 				state: 'rejected',
-				comment: `The registry environment accepts runs on refs/heads/master only. Received ref: ${expectedRef}.`,
+				comment: `The registry environment accepts runs on master only. Received ref: ${expectedRef}.`,
 			});
 			expect(JSON.parse(logs.at(-1) ?? '{}').ref).toBe(expectedRef);
 		}
