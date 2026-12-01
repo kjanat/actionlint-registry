@@ -1,4 +1,5 @@
 import { importPKCS8, SignJWT } from 'jose';
+import { actionMajorVersionFilePath } from '#action-major-version';
 import { registryRepository } from '#registry-repository';
 
 export interface GitHubAppConfig {
@@ -34,6 +35,11 @@ export type DeploymentProtectionRuleReviewFailureDetails = GitHubAppFailureDetai
 	never
 >;
 
+export type ActionMajorVersionFileAtCommitLookupFailureDetails = GitHubAppFailureDetails<
+	'action-major-version-file-lookup',
+	'action-major-version-file-response'
+>;
+
 type GitHubAppFailureConstructor<Details> = new(details: Details) => Error;
 
 /** Only locally constructed classifications survive; never retain upstream errors or their causes. */
@@ -51,7 +57,21 @@ export class DeploymentProtectionRuleReviewFailure extends Error {
 	}
 }
 
-export type InstallationTokenPermissionSet = { readonly actions: 'write' } | { readonly deployments: 'write' };
+export class ActionMajorVersionFileAtCommitLookupFailure extends Error {
+	constructor(readonly details: ActionMajorVersionFileAtCommitLookupFailureDetails) {
+		super('The GitHub App could not read the action major version file at the commit.');
+		this.name = 'ActionMajorVersionFileAtCommitLookupFailure';
+	}
+}
+
+export type InstallationTokenPermissionSet =
+	| { readonly actions: 'write' }
+	| { readonly deployments: 'write' }
+	| { readonly contents: 'read' };
+
+export type ActionMajorVersionFileAtCommit =
+	| { kind: 'present'; fileContents: string }
+	| { kind: 'absent' };
 
 export interface DeploymentProtectionRuleReview {
 	workflowRunID: string;
@@ -319,4 +339,103 @@ export async function submitDeploymentProtectionRuleReview(
 	if (reviewed.status === 204) return;
 	await reviewed.body?.cancel().catch(() => undefined);
 	throw new DeploymentProtectionRuleReviewFailure({ code: 'invalid', stage: 'deployment-protection-rule-review' });
+}
+
+const maximumActionMajorVersionFileBytes = 64;
+const commitSHAPattern = /^[0-9a-f]{40}$/u;
+
+async function actionMajorVersionFileContentsWithinLimit(response: Response): Promise<string> {
+	if (response.body === null) throw new Error('GitHub returned an empty response.');
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let length = 0;
+	try {
+		for (;;) {
+			const chunk = await reader.read();
+			if (chunk.done) break;
+			length += chunk.value.byteLength;
+			if (length > maximumActionMajorVersionFileBytes) {
+				await reader.cancel();
+				throw new Error('GitHub returned an oversized action major version file.');
+			}
+			chunks.push(chunk.value);
+		}
+	} finally {
+		reader.releaseLock();
+	}
+	const fileBytes = new Uint8Array(length);
+	let offset = 0;
+	for (const chunk of chunks) {
+		fileBytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(fileBytes);
+}
+
+export async function readActionMajorVersionFileAtCommit(
+	config: GitHubAppConfig,
+	commitSHA: string,
+	fetcher: GitHubFetch = request => fetch(request),
+	signal: AbortSignal = AbortSignal.timeout(10000),
+): Promise<ActionMajorVersionFileAtCommit> {
+	if (!commitSHAPattern.test(commitSHA)) {
+		throw new ActionMajorVersionFileAtCommitLookupFailure({
+			code: 'invalid',
+			stage: 'action-major-version-file-lookup',
+		});
+	}
+	const token = await mintRegistryRepositoryInstallationToken(
+		ActionMajorVersionFileAtCommitLookupFailure,
+		config,
+		fetcher,
+		{ contents: 'read' },
+		signal,
+	);
+	let response: Response;
+	try {
+		response = await fetcher(
+			new Request(
+				`${api}/repos/${registryRepository.fullName}/contents/${actionMajorVersionFilePath}?ref=${commitSHA}`,
+				{
+					method: 'GET',
+					redirect: 'manual',
+					signal,
+					headers: {
+						authorization: `Bearer ${token}`,
+						accept: 'application/vnd.github.raw+json',
+						'user-agent': 'actionlint-registry',
+						'x-github-api-version': '2026-03-10',
+					},
+				},
+			),
+		);
+	} catch {
+		throw new ActionMajorVersionFileAtCommitLookupFailure({
+			code: 'request-failed',
+			stage: 'action-major-version-file-lookup',
+		});
+	}
+	if (response.status !== 200) {
+		await response.body?.cancel().catch(() => undefined);
+		if (response.status === 404) return { kind: 'absent' };
+		if (!Number.isInteger(response.status) || response.status < 100 || response.status > 599) {
+			throw new ActionMajorVersionFileAtCommitLookupFailure({
+				code: 'invalid',
+				stage: 'action-major-version-file-lookup',
+			});
+		}
+		throw new ActionMajorVersionFileAtCommitLookupFailure({
+			code: 'http-error',
+			stage: 'action-major-version-file-lookup',
+			status: response.status,
+		});
+	}
+	try {
+		return { kind: 'present', fileContents: await actionMajorVersionFileContentsWithinLimit(response) };
+	} catch {
+		throw new ActionMajorVersionFileAtCommitLookupFailure({
+			code: 'invalid',
+			stage: 'action-major-version-file-response',
+		});
+	}
 }

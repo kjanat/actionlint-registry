@@ -5,6 +5,7 @@ export interface DeploymentProtectionRuleRequest {
 	environmentName: string | undefined;
 	triggeringEvent: string | undefined;
 	gitRef: string | undefined;
+	commitSHA: string | undefined;
 	workflowRunID: string;
 }
 
@@ -24,6 +25,7 @@ interface DeploymentEnvironmentPolicy {
 }
 
 export const registryDeploymentEnvironment = 'registry';
+export const actionBumpDeploymentEnvironment = 'action-bump';
 const deploymentProtectionRuleCallbackURLPattern = new RegExp(
 	String.raw`^https://api\.github\.com/repos/${
 		registryRepository.fullName.replaceAll('.', '\\.')
@@ -37,6 +39,10 @@ const deploymentEnvironmentPolicies: ReadonlyMap<string, DeploymentEnvironmentPo
 		requiredGitRef: 'master',
 		trustedTriggeringEvents: new Set(['push', 'schedule', 'workflow_dispatch']),
 	}],
+	[actionBumpDeploymentEnvironment, {
+		requiredGitRef: 'master',
+		trustedTriggeringEvents: new Set(['push']),
+	}],
 ]);
 
 function invalidDeploymentProtectionRulePayload(): HttpError {
@@ -48,6 +54,10 @@ function payloadObject(value: unknown): Record<string, unknown> {
 		throw invalidDeploymentProtectionRulePayload();
 	}
 	return Object.fromEntries(Object.entries(value));
+}
+
+function deploymentCommitSHA(value: unknown): string | undefined {
+	return typeof value === 'string' && /^[0-9a-f]{40}$/u.test(value) ? value : undefined;
 }
 
 function deploymentPolicyField(value: unknown): string | undefined {
@@ -79,6 +89,7 @@ export function parseDeploymentProtectionRuleRequest(
 		environmentName: deploymentPolicyField(payload.environment),
 		triggeringEvent: deploymentPolicyField(payload.event),
 		gitRef: deploymentPolicyField(payload.ref),
+		commitSHA: deploymentCommitSHA(payload.sha),
 		workflowRunID,
 	};
 }

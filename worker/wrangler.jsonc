@@ -33,7 +33,13 @@
     "REGISTRY_WORKFLOW_REF": "kjanat/actionlint-registry/.github/workflows/admission.yml@refs/heads/master"
   },
   "durable_objects": {
-    "bindings": [{ "name": "INBOX", "class_name": "PublicationInbox" }]
+    "bindings": [
+      { "name": "INBOX", "class_name": "PublicationInbox" },
+      { "name": "ACTION_BUMP_DEPLOYMENT_REVIEW_HOLDS", "class_name": "ActionBumpDeploymentReviewHolds" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PublicationInbox"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["PublicationInbox"] },
+    { "tag": "v2", "new_sqlite_classes": ["ActionBumpDeploymentReviewHolds"] }
+  ]
 }

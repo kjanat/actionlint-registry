@@ -84,7 +84,30 @@ describe('Deployment protection rule policy', () => {
 				state: 'rejected',
 				comment: 'The registry environment accepts runs on master only.',
 			})),
-		...['github-pages', 'Registry', 'registry ', 'constructor', '__proto__', 'toString']
+		{
+			environmentName: 'action-bump',
+			gitRef: 'master',
+			triggeringEvent: 'push',
+			state: 'approved',
+			comment: 'The registry bot approved a push run on master.',
+		},
+		...['schedule', 'workflow_dispatch', 'pull_request', 'pull_request_target', 'workflow_run', 'release']
+			.map((triggeringEvent): PolicyRow => ({
+				environmentName: 'action-bump',
+				gitRef: 'master',
+				triggeringEvent,
+				state: 'rejected',
+				comment: 'The action-bump environment accepts push runs only.',
+			})),
+		...['feature', 'refs/heads/master', 'refs/tags/master', 'refs/pull/1/merge']
+			.map((gitRef): PolicyRow => ({
+				environmentName: 'action-bump',
+				gitRef,
+				triggeringEvent: 'push',
+				state: 'rejected',
+				comment: 'The action-bump environment accepts runs on master only.',
+			})),
+		...['github-pages', 'Registry', 'registry ', 'Action-bump', 'action-bump ', 'constructor', '__proto__', 'toString']
 			.map((environmentName): PolicyRow => ({
 				environmentName,
 				gitRef: 'master',
@@ -123,6 +146,7 @@ describe('Deployment protection rule payload parsing', () => {
 			environmentName: 'registry',
 			triggeringEvent: 'push',
 			gitRef: 'master',
+			commitSHA: 'a'.repeat(40),
 			workflowRunID: '5678',
 		});
 		expect(
@@ -134,6 +158,19 @@ describe('Deployment protection rule payload parsing', () => {
 				expectedIdentity,
 			).workflowRunID,
 		).toBe('12345678901234567890');
+	});
+
+	test('It keeps only a lowercase 40-character hexadecimal commit SHA.', () => {
+		for (const sha of [undefined, null, 42, '', 'A'.repeat(40), 'a'.repeat(39), 'a'.repeat(41), 'g'.repeat(40)]) {
+			expect(parseDeploymentProtectionRuleRequest(payload({ sha }), expectedIdentity).commitSHA).toBeUndefined();
+		}
+		expect(
+			parseDeploymentProtectionRuleRequest(
+				payload({ sha: '0123456789abcdef0123456789abcdef01234567' }),
+				expectedIdentity,
+			).commitSHA,
+		)
+			.toBe('0123456789abcdef0123456789abcdef01234567');
 	});
 
 	const mismatches: Array<[string, Record<string, unknown>]> = [
