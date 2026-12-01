@@ -1,3 +1,5 @@
+#!/usr/bin/env node
+
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
