@@ -41,7 +41,7 @@ alias = ["fmt", "f"]
 run   = "kprint fmt"
 
 [tasks.biome_fix]
-run = "biome check fix"
+run = "biome check --write"
 
 [tasks.setup]
 description = "Install project dependencies."
