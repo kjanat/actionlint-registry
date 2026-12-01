@@ -19,7 +19,7 @@
     "jose": "catalog:worker"
   },
   "devDependencies": {
-    "@biomejs/biome": "catalog:worker",
+    "@biomejs/biome": "catalog:",
     "@types/bun": "catalog:",
     "miniflare": "catalog:worker",
     "typescript": "catalog:",
