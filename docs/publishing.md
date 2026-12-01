@@ -116,7 +116,7 @@ analysis, then uses the same probe after cache removal.
 `run` returns stdout; `runResult` also exposes stderr for assertions about expected failures.
 Both check the exit status, defaulting to zero.
 
-Fixtures are trusted publisher code, run in separate child processes. The clean
+Both actions run the shipped `plugin-installation.fixture.ts` suite explicitly with `bun test`. The suite runs the publisher’s trusted fixture hooks in separate child processes. The clean
 environment is not an operating-system sandbox. Do not run an untrusted fixture
 in a privileged publication job. Guest plugins still run through the host's Wasm
 runtime and capability controls.

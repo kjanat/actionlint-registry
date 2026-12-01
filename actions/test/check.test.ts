@@ -12,7 +12,10 @@ for (const local of [false, true]) {
 		exerciseOCIRehearsal(local));
 }
 
-async function exerciseOCIRehearsal(local: boolean) {
+test('a failed Bun fixture expectation rejects the installation and withholds its receipt', () =>
+	exerciseOCIRehearsal(true, true));
+
+async function exerciseOCIRehearsal(local: boolean, failOfflineCheck = false) {
 	const directory = await mkdtemp(join(tmpdir(), 'registry-oci-rehearsal-'));
 	const rootBytes = JSON.stringify({ schemaVersion: 2, layers: [] });
 	const digest = createHash('sha256').update(rootBytes).digest('hex');
@@ -36,9 +39,33 @@ async function exerciseOCIRehearsal(local: boolean) {
 		const fixture = join(directory, 'fixture.ts');
 		const registry = join(directory, 'registry');
 		const report = join(directory, 'candidate.json');
-		await writeFile(host, 'tested host');
-		await writeFile(fixture, 'trusted behavioral fixture');
-		const receipt = await checkCandidate({
+		await writeFile(
+			host,
+			`#!${process.execPath}
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+if (args[0] !== 'check' || !args.includes('--allow-config-processes') || process.env.HTTPS_PROXY !== 'http://127.0.0.1:1') process.exit(2);
+const cache = require('node:path').join(process.platform === 'darwin' ? process.env.HOME + '/Library/Caches' : process.env.LOCALAPPDATA, 'actionlint', 'artifacts');
+if (!fs.existsSync(cache + '/${primaryDigest}')) process.exit(2);
+if (!fs.existsSync(cache + '/${digest}')) {
+	console.error('plugin artifact is not cached');
+	process.exit(3);
+}
+console.log(JSON.stringify({ completed: true, exit_code: 0, diagnostics: [] }));`,
+		);
+		await writeFile(
+			fixture,
+			`
+export function prepare({ directory }) {
+	if (directory !== process.cwd() || process.env.GH_TOKEN) throw Error('Fixture isolation failed');
+}
+export function verify() {
+	console.log('Fixture output is separate from the result');
+	const checks = ${failOfflineCheck} && !require('node:fs').existsSync('../catalogue') ? ['offline mismatch'] : ['selected package executed'];
+	return { checks, probe: ['check', '--json'] };
+}`,
+		);
+		const checking = checkCandidate({
 			actionlint: host,
 			fixture,
 			registry,
@@ -105,25 +132,22 @@ async function exerciseOCIRehearsal(local: boolean) {
 				});
 			}
 			assert.equal(env.HTTPS_PROXY, 'http://127.0.0.1:1');
-			if (args[0] === 'check') {
-				assert.ok(args.includes('--allow-config-processes'));
-				return JSON.stringify({ completed: true, exit_code: 0, diagnostics: [] });
-			}
-			if (args.includes('verify')) {
+			assert.equal(args[0], 'test');
+			if (env.REGISTRY_FIXTURE_PHASE === 'installed' || env.REGISTRY_FIXTURE_PHASE === 'offline') {
 				probes++;
 				if (probes === 2) await assert.rejects(readFile(join(catalogue, 'index.json')), /ENOENT/);
-				return JSON.stringify({ checks: ['selected package executed'], probe: ['check', '--json'] });
 			}
-			assert.ok(args.includes('prepare'));
-			return '';
-		}, async (_binary, args, _cwd, env, expected) => {
-			assert.equal(expected, 3);
-			assert.ok(args.includes('--allow-config-processes'));
-			assert.equal(env.HTTPS_PROXY, 'http://127.0.0.1:1');
-			await assert.rejects(readFile(cachedRoot), /ENOENT/);
-			assert.equal(await readFile(cachedPrimary, 'utf8'), primaryBytes);
-			return { stdout: '', stderr: 'plugin artifact is not cached' };
+			return execute(binary, args, cwd, env);
 		});
+		if (failOfflineCheck) {
+			await assert.rejects(
+				checking,
+				/cached plugin reproduces the installed fixture results offline[\s\S]*offline mismatch|offline mismatch[\s\S]*cached plugin reproduces the installed fixture results offline/,
+			);
+			await assert.rejects(readFile(report), /ENOENT/);
+			return;
+		}
+		const receipt = await checking;
 		assert.equal(probes, 2);
 		assert.equal(receipt.artifact.sha256, digest);
 		assert.equal(receipt.installation.name, artifact.plugin_id);

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { waitForCatalogueRelease } from '@/actions/src/catalogue-visibility.ts';
-import { cleanEnvironment, execute, executeResult, object, strings } from '@/actions/src/process.ts';
+import { cleanEnvironment, execute, object, strings } from '@/actions/src/process.ts';
 
 interface InstallationOptions {
 	actionlint: string;
@@ -58,7 +58,7 @@ async function cachedArtifacts(
 	return found;
 }
 
-export async function checkCandidate(options: CheckOptions, run = execute, runResult = executeResult) {
+export async function checkCandidate(options: CheckOptions, run = execute) {
 	if (options.ociLayout) {
 		const location = relative(resolve(options.ociLayout), resolve(options.report));
 		if (location === '' || (!isAbsolute(location) && location.split(sep)[0] !== '..')) {
@@ -99,7 +99,7 @@ export async function checkCandidate(options: CheckOptions, run = execute, runRe
 			}
 		}
 	}
-	return verifyInstallation(options, { kind: 'candidate', options }, run, runResult);
+	return verifyInstallation(options, { kind: 'candidate', options }, run);
 }
 
 // Seed only the graph verified and snapshotted by the registry inspector. The
@@ -167,7 +167,6 @@ export async function checkPublished(
 				: { name: string(object(receipt.installation).name, 'installed package name') }),
 		},
 		run,
-		executeResult,
 		waitForRelease,
 	);
 }
@@ -188,7 +187,6 @@ async function verifyInstallation(
 	options: InstallationOptions,
 	source: Source,
 	run = execute,
-	runResult = executeResult,
 	waitForRelease = waitForCatalogueRelease,
 ) {
 	const root = await mkdtemp(join(tmpdir(), 'registry-candidate-'));
@@ -217,24 +215,25 @@ async function verifyInstallation(
 		);
 		const fixture = resolve(options.fixture);
 		const fixtureDigest = sha256(await readFile(fixture));
-		const cli = fileURLToPath(new URL('./public-action-cli.ts', import.meta.url));
-		await run(
-			process.execPath,
-			[
-				cli,
-				'fixture',
-				'--fixture',
-				fixture,
-				'--actionlint',
-				binary,
-				'--directory',
-				project,
-				'--phase',
-				'prepare',
-			],
-			project,
-			env,
-		);
+		const suite = fileURLToPath(new URL('./plugin-installation.fixture.ts', import.meta.url));
+		const runInstallationFixture = async (
+			phase: 'prepare' | 'installed' | 'offline' | 'missing-cache',
+			configDigest = '',
+		) => {
+			const resultPath = join(root, phase + '.json');
+			await run(process.execPath, ['test', suite, '--timeout', '120000'], project, {
+				...env,
+				REGISTRY_FIXTURE_PHASE: phase,
+				REGISTRY_FIXTURE_MODULE: fixture,
+				REGISTRY_FIXTURE_HOST: binary,
+				REGISTRY_FIXTURE_RESULT: resultPath,
+				REGISTRY_FIXTURE_BASELINE: join(root, 'installed.json'),
+				REGISTRY_FIXTURE_CONFIG_DIGEST: configDigest,
+				REGISTRY_FIXTURE_PROCESS_CONSENT: String(options.allowConfigProcesses === true),
+			});
+			return object(JSON.parse(await readFile(resultPath, 'utf8')));
+		};
+		await runInstallationFixture('prepare');
 		const artifact = source.kind === 'published'
 			? source.artifact
 			: object(
@@ -321,60 +320,11 @@ async function verifyInstallation(
 		) {
 			throw new Error('Installed plugin differs from inspected package');
 		}
-		const configPath = join(project, '.github', 'actionlint.yaml');
-		const config = await readFile(configPath);
-		const verifyConfig = async () => {
-			if (!(await readFile(configPath)).equals(config)) {
-				throw new Error('Checking modified the project configuration');
-			}
-		};
-		const probeFixture = async () =>
-			object(
-				JSON.parse(
-					await run(
-						process.execPath,
-						[
-							cli,
-							'fixture',
-							'--fixture',
-							fixture,
-							'--actionlint',
-							binary,
-							'--directory',
-							project,
-							'--phase',
-							'verify',
-							...(options.allowConfigProcesses ? ['--allow-config-processes'] : []),
-						],
-						project,
-						env,
-					),
-				),
-			);
-		const first = await probeFixture();
-		await verifyConfig();
+		const configDigest = sha256(await readFile(join(project, '.github', 'actionlint.yaml')));
+		const first = await runInstallationFixture('installed', configDigest);
 		const checks = strings(first.checks);
-		const probe = strings(first.probe);
-		const probeArgs = options.allowConfigProcesses && !probe.includes('--allow-config-processes')
-			? [...probe, '--allow-config-processes']
-			: probe;
-		const positive = object(JSON.parse(await run(binary, probeArgs, project, env, [0, 1])));
-		await verifyConfig();
-		if (
-			positive.completed !== true
-			|| (positive.exit_code !== 0 && positive.exit_code !== 1)
-			|| !Array.isArray(positive.diagnostics)
-		) {
-			throw new Error(
-				'Fixture probe did not complete analysis before cache removal',
-			);
-		}
 		if (source.kind === 'candidate') await rm(catalogue, { recursive: true });
-		const offline = await probeFixture();
-		await verifyConfig();
-		if (JSON.stringify(offline) !== JSON.stringify(first)) {
-			throw new Error('Offline fixture results changed');
-		}
+		await runInstallationFixture('offline', configDigest);
 		const cached = await cachedArtifacts(root, digest);
 		const [cachedArtifact] = cached;
 		if (cached.length !== 1 || cachedArtifact === undefined) {
@@ -383,14 +333,7 @@ async function verifyInstallation(
 			);
 		}
 		await rm(cachedArtifact);
-		const missing = await runResult(binary, probeArgs, project, env, 3);
-		await verifyConfig();
-		if (
-			missing.stdout.trim() !== ''
-			|| !missing.stderr.toLowerCase().includes('plugin')
-		) {
-			throw new Error('Missing cache did not report a plugin error');
-		}
+		await runInstallationFixture('missing-cache', configDigest);
 		const receipt = {
 			schema_version: 1,
 			artifact: { ...artifact, sha256: digest },

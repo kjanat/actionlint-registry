@@ -1,7 +1,7 @@
 import { cli, command, flag } from '@kjanat/dreamcli';
 import { checkCandidate, checkPublished } from '@/actions/src/check.ts';
 import type { CheckOptions } from '@/actions/src/check.ts';
-import { runFixture } from '@/actions/src/fixture.ts';
+import { prepareFixture, verifyFixture } from '@/actions/src/fixture.ts';
 import { output } from '@/actions/src/http.ts';
 import { publishOCI, publishPackage, submit as submitRelease } from '@/actions/src/publish.ts';
 import type { Submission } from '@/actions/src/publish.ts';
@@ -316,13 +316,14 @@ const fixture = command('fixture')
 		flag.boolean().describe('Consent to execute native process plugins during fixture checks'),
 	)
 	.action(async ({ flags }) => {
-		await runFixture(
+		if (flags.phase === 'prepare') return await prepareFixture(flags.fixture, flags.directory);
+		const result = await verifyFixture(
 			flags.fixture,
 			flags.actionlint,
 			flags.directory,
-			flags.phase,
 			flags['allow-config-processes'],
 		);
+		process.stdout.write(`${JSON.stringify(result)}\n`);
 	});
 
 export const publicActionCLI = cli('actionlint-registry')

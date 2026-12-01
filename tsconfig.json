@@ -10,7 +10,7 @@
     "paths": { "@/*": ["./*"] },
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["bun", "node"]
   },
   "include": [
     "actions/**/*.ts",
