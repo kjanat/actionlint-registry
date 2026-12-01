@@ -1,6 +1,6 @@
 # Publication inbox
 
-The Worker `actionlint-plugin-registry` serves `registry.actionlint.kjanat.dev`.
+The Worker `actionlint-registry` serves `registry.actionlint.kjanat.dev`.
 Plugin release workflows submit releases to it with an OIDC token. The Worker
 queues each submission in a SQLite Durable Object and starts the admission
 workflow through the registry's [GitHub App](../docs/github-app.md). The admission
