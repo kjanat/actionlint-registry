@@ -28,7 +28,6 @@ jobs:
       contents: write
     environment:
       name: action-bump
-      deployment: false
       url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
