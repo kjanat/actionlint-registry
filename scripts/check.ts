@@ -217,7 +217,7 @@ async function verifyInstallation(
 		);
 		const fixture = resolve(options.fixture);
 		const fixtureDigest = sha256(await readFile(fixture));
-		const cli = fileURLToPath(new URL('./cli.ts', import.meta.url));
+		const cli = fileURLToPath(new URL('./public-action-cli.ts', import.meta.url));
 		await run(
 			process.execPath,
 			[

@@ -147,6 +147,12 @@ change the package bytes without a version bump still test installation and beha
 | `receipt`                | Publication progress file, default `publication.json`                                |
 | `timeout-seconds`        | Publication wait budget, default 1800                                                |
 
+The root, check and publish actions share the `action/v1` tag. To pin an action,
+resolve the tag with `git ls-remote https://github.com/kjanat/actionlint-registry refs/tags/action/v1`,
+review the commit, and use its full SHA with the comment `# action/v1`. Renovate
+can then track changes to the action ref. The ref covers the action implementations,
+their shared tooling and the plugin records that the check action reads on tag builds.
+
 Use the same reviewed registry revision for both actions. A Wasm publishing job
 needs `contents: write` and `id-token: write`, and must run on the existing release
 tag. Supply the exact host executable and fixture used by the candidate check;
@@ -190,7 +196,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Build actionlint and the manifest package before these steps.
-      - uses: kjanat/actionlint-registry/check@<reviewed-commit-sha>
+      - uses: kjanat/actionlint-registry/check@<reviewed-commit-sha> # action/v1
         id: candidate
         with:
           artifact: artifacts/plugin-manifest.json
@@ -199,7 +205,7 @@ jobs:
           fixture: test/process-fixture.ts
           allow-config-processes: true
           report: candidate.json
-      - uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha>
+      - uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha> # action/v1
         with:
           directory: artifacts
           asset: plugin-manifest.json
@@ -240,7 +246,7 @@ jobs:
   register:
     runs-on: ubuntu-latest
     steps:
-      - uses: kjanat/actionlint-registry@<reviewed-commit-sha>
+      - uses: kjanat/actionlint-registry@<reviewed-commit-sha> # action/v1
         with:
           oci: oci://ghcr.io/owner/plugin@sha256:<64-lowercase-hex-digest>
           kind: component
@@ -253,12 +259,12 @@ action above performs submission only. To exercise OCI installation and behavior
 use the same pinned reference in the shared check and publish actions:
 
 ```yaml
-- uses: kjanat/actionlint-registry/check@<reviewed-commit-sha>
+- uses: kjanat/actionlint-registry/check@<reviewed-commit-sha> # action/v1
   with:
     oci: ${{ vars.PLUGIN_OCI_REFERENCE }}
     actionlint: bin/actionlint
     fixture: test/installation.ts
-- uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha>
+- uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha> # action/v1
   with:
     oci: ${{ vars.PLUGIN_OCI_REFERENCE }}
     candidate-receipt: candidate.json

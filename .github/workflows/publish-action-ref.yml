@@ -1,0 +1,64 @@
+name: Publish action major version
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - .github/action-major-version
+      - action.yml
+      - check/action.yml
+      - publish/action.yml
+      - scripts/public-action-cli.ts
+      - scripts/catalogue-visibility.ts
+      - scripts/check.ts
+      - scripts/fixture.ts
+      - scripts/http.ts
+      - scripts/process.ts
+      - scripts/publish.ts
+      - scripts/validate.sh
+      - package.json
+      - bun.lock
+      - tsconfig.json
+      - go.mod
+      - go.sum
+      - cmd/registry/**/*.go
+      - internal/**/*.go
+      - schemas/*.go
+      - schemas/*.schema.json
+      - adapters/actionlint/go.mod
+      - adapters/actionlint/go.sum
+      - adapters/actionlint/**/*.go
+      - "!**/*_test.go"
+      - registry/plugins/**/*.json
+
+permissions: { contents: write }
+concurrency:
+  group: publish-action-major-version
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 0 }
+      - name: Advance the action major tag to this verified commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          major=$(cat .github/action-major-version)
+          [[ "$major" =~ ^[1-9][0-9]*$ ]]
+          ref="refs/tags/action/v$major"
+          previous=$(git rev-parse --verify --quiet "$ref") || previous=''
+          if [[ -n "$previous" ]]; then
+            if git merge-base --is-ancestor "$GITHUB_SHA" "$previous"; then
+              echo "$ref already includes $GITHUB_SHA"
+              exit 0
+            fi
+            git merge-base --is-ancestor "$previous" "$GITHUB_SHA"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.verification.verified' | grep -Fx true
+          git push --force-with-lease="$ref:$previous" origin "$GITHUB_SHA:$ref"

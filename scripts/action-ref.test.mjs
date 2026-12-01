@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+
+const workflow = Bun.YAML.parse(await readFile('.github/workflows/publish-action-ref.yml', 'utf8'));
+const paths = workflow.on.push.paths;
+
+function publishes(path) {
+	return paths.reduce((selected, pattern) => {
+		const excluded = pattern.startsWith('!');
+		return new Bun.Glob(excluded ? pattern.slice(1) : pattern).match(path) ? !excluded : selected;
+	}, false);
+}
+
+test('action filters cover the public CLI dependency graph and exclude registry maintenance', async () => {
+	const files = new Set(['scripts/public-action-cli.ts']);
+	const parser = new Bun.Transpiler({ loader: 'ts' });
+	for (const file of files) {
+		assert.ok(publishes(file), file);
+		const imports = parser.scanImports(await readFile(file, 'utf8'));
+		for (const { path } of imports) if (path.startsWith('@/')) files.add(path.slice(2));
+	}
+	for (const file of [
+		'scripts/cli.ts',
+		'scripts/consume.ts',
+		'scripts/status-admin.ts',
+		'scripts/check.test.ts',
+		'cmd/registry/admission_test.go',
+		'worker/src/index.ts',
+		'docs/publishing.md',
+		'.github/workflows/pages.yml',
+	]) {
+		assert.equal(publishes(file), false, file);
+	}
+	for (const file of [
+		'action.yml',
+		'check/action.yml',
+		'publish/action.yml',
+		'cmd/registry/main.go',
+		'adapters/actionlint/main.go',
+		'schemas/receipt.schema.json',
+		'registry/plugins/example/versions/example.json',
+	]) {
+		assert.ok(publishes(file), file);
+	}
+});
+
+test('action major tags advance on verified commits and ignore older deliveries', async (t) => {
+	const { execFileSync } = await import('node:child_process');
+	const { chmod, mkdir, mkdtemp, rm, writeFile } = await import('node:fs/promises');
+	const { tmpdir } = await import('node:os');
+	const { join } = await import('node:path');
+	const root = await mkdtemp(join(tmpdir(), 'action-ref-'));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const repo = join(root, 'repo');
+	const remote = join(root, 'remote');
+	await mkdir(repo);
+	const git = (...args) =>
+		execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+	git('init', '--bare', remote);
+	git('init', '-b', 'master');
+	git('remote', 'add', 'origin', remote);
+	await mkdir(join(repo, '.github'));
+	const commit = async major => {
+		await writeFile(join(repo, '.github/action-major-version'), major + '\n');
+		git('add', '.github/action-major-version');
+		git(
+			'-c',
+			'user.name=Test',
+			'-c',
+			'user.email=test@example.com',
+			'-c',
+			'commit.gpgsign=false',
+			'commit',
+			'--allow-empty',
+			'-m',
+			'test',
+		);
+		return git('rev-parse', 'HEAD');
+	};
+	await writeFile(join(root, 'gh'), '#!/bin/sh\nprintf "%s\\n" "$VERIFIED"\n');
+	await chmod(join(root, 'gh'), 0o755);
+	const publish = (commit, verified = true) => {
+		git('checkout', '--detach', commit);
+		git('fetch', '--tags', '--force', 'origin');
+		execFileSync('bash', ['-eo', 'pipefail', '-c', workflow.jobs.publish.steps.at(-1).run], {
+			cwd: repo,
+			stdio: 'pipe',
+			env: {
+				...process.env,
+				PATH: root + ':' + process.env.PATH,
+				GITHUB_SHA: commit,
+				GITHUB_REPOSITORY: 'owner/repo',
+				VERIFIED: String(verified),
+			},
+		});
+	};
+	const tag = major => git('ls-remote', 'origin', 'refs/tags/action/v' + major).split('\t')[0];
+	const first = await commit('1');
+	const second = await commit('1');
+	const third = await commit('2');
+	assert.throws(() => publish(first, false));
+	assert.equal(tag('1'), '');
+	publish(first);
+	publish(second);
+	publish(first);
+	publish(second);
+	publish(third);
+	assert.equal(tag('1'), second);
+	assert.equal(tag('2'), third);
+});

@@ -48,4 +48,4 @@ runs:
         PLUGIN_SHA256: ${{ inputs.sha256 }}
         PLUGIN_OCI: ${{ inputs.oci }}
         PLUGIN_KIND: ${{ inputs.kind }}
-      run: bun "$ACTION_PATH/scripts/cli.ts" submit
+      run: bun "$ACTION_PATH/scripts/public-action-cli.ts" submit
