@@ -25,7 +25,7 @@ on:
       - "!**/*_test.go"
       - registry/plugins/**/*.json
 
-permissions: { contents: write }
+permissions: {}
 concurrency:
   group: publish-action-major-version
   queue: max
@@ -35,6 +35,8 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write # Push the action major tag.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { fetch-depth: 0 }
@@ -44,7 +46,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           major=$(cat .github/action-major-version)
-          [[ "${major}" =~ ^[1-9][0-9]*$ ]]
+          if [[ ! "${major}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error file=.github/action-major-version::Expected a positive integer, got '${major}'."
+            exit 1
+          fi
           ref="refs/tags/action/v${major}"
           previous=$(git rev-parse --verify --quiet "${ref}") || previous=''
           if [[ -n "${previous}" ]]; then
@@ -52,7 +57,10 @@ jobs:
               echo "${ref} already includes ${GITHUB_SHA}"
               exit 0
             fi
-            git merge-base --is-ancestor "${previous}" "${GITHUB_SHA}"
+            if ! git merge-base --is-ancestor "${previous}" "${GITHUB_SHA}"; then
+              echo "::error::${ref} points at ${previous}, which is not an ancestor of ${GITHUB_SHA}. Move the tag manually."
+              exit 1
+            fi
           fi
           gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}" --jq '.commit.verification.verified' | grep -Fx true
           git push --force-with-lease="${ref}:${previous}" origin "${GITHUB_SHA}:${ref}"

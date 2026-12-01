@@ -63,7 +63,7 @@ test('action major tags advance on verified commits and ignore older deliveries'
 	git('init', '-b', 'master');
 	git('remote', 'add', 'origin', remote);
 	await mkdir(join(repo, '.github'));
-	const commit = async major => {
+	const commit = async (major, message = 'test') => {
 		await writeFile(join(repo, '.github/action-major-version'), major + '\n');
 		git('add', '.github/action-major-version');
 		git(
@@ -76,11 +76,22 @@ test('action major tags advance on verified commits and ignore older deliveries'
 			'commit',
 			'--allow-empty',
 			'-m',
-			'test',
+			message,
 		);
 		return git('rev-parse', 'HEAD');
 	};
-	await writeFile(join(root, 'gh'), '#!/bin/sh\nprintf "%s\\n" "$VERIFIED"\n');
+	await writeFile(
+		join(root, 'gh'),
+		[
+			'#!/bin/sh',
+			'if [ "$*" != "api repos/owner/repo/commits/$GITHUB_SHA --jq .commit.verification.verified" ]; then',
+			'  printf "unexpected gh arguments: %s\\n" "$*" >&2',
+			'  exit 64',
+			'fi',
+			'printf "%s\\n" "$VERIFIED"',
+			'',
+		].join('\n'),
+	);
 	await chmod(join(root, 'gh'), 0o755);
 	const publish = (commit, verified = true) => {
 		git('checkout', '--detach', commit);
@@ -110,4 +121,12 @@ test('action major tags advance on verified commits and ignore older deliveries'
 	publish(third);
 	assert.equal(tag('1'), second);
 	assert.equal(tag('2'), third);
+	git('checkout', '--detach', first);
+	const diverged = await commit('1', 'diverged');
+	assert.notEqual(diverged, second);
+	assert.throws(() => publish(diverged), error => /::error::refs\/tags\/action\/v1 points at /.test(error.stdout));
+	assert.equal(tag('1'), second);
+	const invalid = await commit('one');
+	assert.throws(() => publish(invalid), error => /::error file=\.github\/action-major-version::/.test(error.stdout));
+	assert.equal(tag('one'), '');
 });
