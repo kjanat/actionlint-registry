@@ -14,7 +14,7 @@ The App requires the following repository permissions:
 | ------------ | -------------- | ------------------------------------------------------------------------------------------ |
 | Actions      | Read and write | Start the registry validation workflow. GitHub requires read access for a protection rule. |
 | Attestations | Read and write | Store the provenance attestation of each Pages snapshot.                                   |
-| Contents     | Read and write | Push version records, status changes and compatibility reports.                             |
+| Contents     | Read and write | Push version records, status changes and compatibility reports.                            |
 | Deployments  | Read and write | Approve or reject runs that deploy to the `registry` environment.                          |
 | Metadata     | Read-only      | Identify the repository. GitHub includes this permission automatically.                    |
 

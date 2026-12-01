@@ -25,7 +25,9 @@ interface DeploymentEnvironmentPolicy {
 
 export const registryDeploymentEnvironment = 'registry';
 const deploymentProtectionRuleCallbackURLPattern = new RegExp(
-	String.raw`^https://api\.github\.com/repos/${registryRepository.fullName.replaceAll('.', '\\.')}/actions/runs/([1-9][0-9]{0,19})/deployment_protection_rule$`,
+	String.raw`^https://api\.github\.com/repos/${
+		registryRepository.fullName.replaceAll('.', '\\.')
+	}/actions/runs/([1-9][0-9]{0,19})/deployment_protection_rule$`,
 	'u',
 );
 

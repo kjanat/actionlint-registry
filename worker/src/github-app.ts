@@ -231,7 +231,10 @@ async function mintRegistryRepositoryInstallationToken(
 			throw new failure({ code: 'invalid', stage, reason: 'repositories-count' });
 		}
 		const grantedRepository = record(grant.repositories[0]);
-		if (grantedRepository.id !== Number(registryRepository.id) || grantedRepository.full_name !== registryRepository.fullName) {
+		if (
+			grantedRepository.id !== Number(registryRepository.id)
+			|| grantedRepository.full_name !== registryRepository.fullName
+		) {
 			throw new failure({ code: 'invalid', stage, reason: 'repository-identity' });
 		}
 		// Opaque bearer credentials: GitHub's stateless tokens exceed the old
