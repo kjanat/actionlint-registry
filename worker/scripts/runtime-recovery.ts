@@ -1,10 +1,12 @@
+#!/usr/bin/env node
+
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { Miniflare, Response } from 'miniflare';
 import type { Request as RuntimeRequest } from 'miniflare';
-import { wasmModules } from './runtime-wasm-modules.ts';
+import { Miniflare, Response } from 'miniflare';
 import { gitDiscovery, gitHead } from '../test/git-protocol-fixture.ts';
+import { wasmModules } from './runtime-wasm-modules.ts';
 
 function object(value: unknown): Record<string, unknown> {
 	assert.ok(value !== null && typeof value === 'object' && !Array.isArray(value));

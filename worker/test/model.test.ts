@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { HttpError, sourceDigest, submission, text } from '#model';
 import type { Submission } from '#model';
+import { HttpError, sourceDigest, submission, text } from '#model';
 
 test('Text validation rejects ASCII control characters anywhere in a value', () => {
 	for (let code = 0; code < 32; code++) {

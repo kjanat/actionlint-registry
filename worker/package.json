@@ -11,7 +11,7 @@
     "lint": "biome lint --error-on-warnings",
     "prepare": "wrangler types",
     "test": "bun test",
-    "test:runtime": "node scripts/runtime-dispatch.ts && node scripts/runtime-recovery.ts && node scripts/runtime-deployment-protection-rule.ts && node scripts/runtime-action-bump-deployment-review.ts",
+    "test:runtime": "run -s scripts/runtime-dispatch.ts scripts/runtime-recovery.ts scripts/runtime-deployment-protection-rule.ts scripts/runtime-action-bump-deployment-review.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -19,9 +19,10 @@
     "jose": "catalog:worker"
   },
   "devDependencies": {
-    "@biomejs/biome": "catalog:worker",
+    "@biomejs/biome": "catalog:",
     "@types/bun": "catalog:",
     "miniflare": "catalog:worker",
+    "runner-run": "catalog:",
     "typescript": "catalog:",
     "wrangler": "catalog:worker"
   },

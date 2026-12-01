@@ -165,8 +165,8 @@ async function post<RequestStage extends string>(
 		response = await fetcher(
 			new Request(api + path, {
 				method: 'POST',
-				// Workerd supports manual/follow only. Reject non-2xx below;
-				// never forward the installation token across a redirect.
+				// Workerd supports manual/follow only. Reject non-2xx below.
+				// Never forward the installation token across a redirect.
 				redirect: 'manual',
 				signal,
 				headers: {
