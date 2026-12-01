@@ -98,7 +98,7 @@ jobs:
         with:
           ref: ${{ needs.build.outputs.revision }}
           persist-credentials: false
-      - uses: kjanat/mise-action@ba8cdde9e7e3d26d190654d59b29bfeef2fb285c # v6
+      - uses: kjanat/mise-action@f60f3913dadcd73bd6bc07982ece93d705bf74bc # v6
         with: { install_args: oras, cache: false }
       - name: Download the Pages tarball
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
