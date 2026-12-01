@@ -18,7 +18,7 @@ function fixture(failNotification = false) {
 	const adapter: StoreDatabase = {
 		query(sql, ...bindings) {
 			if (sql.includes('CREATE TABLE')) {
-				database.exec(sql);
+				database.run(sql);
 				return [];
 			}
 			if (failNotification && sql.startsWith('INSERT INTO dispatch_outbox')) {
