@@ -8,13 +8,14 @@ const paths = workflow.on.push.paths;
 function publishes(path, patterns = paths) {
 	return patterns.reduce((selected, pattern) => {
 		const excluded = pattern.startsWith('!');
-		const rootRelative = (excluded ? pattern.slice(1) : pattern).replace(/^\//, '');
-		return new Bun.Glob(rootRelative).match(path) ? !excluded : selected;
+		return new Bun.Glob(excluded ? pattern.slice(1) : pattern).match(path) ? !excluded : selected;
 	}, false);
 }
 
-test('path filters anchor a leading slash at the repository root', () => {
-	const patterns = ['/internal/**/*.go', '!/internal/**/*test.go'];
+test('path filters start at the repository root without a leading slash', () => {
+	// GitHub path filters with a leading slash never match a pushed file.
+	for (const pattern of paths) assert.doesNotMatch(pattern, /^!?\//, pattern);
+	const patterns = ['internal/**/*.go', '!internal/**/*test.go'];
 	assert.ok(publishes('internal/registry/export.go', patterns));
 	assert.equal(publishes('vendor/internal/registry/export.go', patterns), false);
 	assert.equal(publishes('internal/registry/export_test.go', patterns), false);
@@ -39,6 +40,14 @@ test('action filters cover the public CLI dependency graph and exclude registry 
 		'.github/workflows/pages.yml',
 		'adapters/actionlint/README.md',
 		'adapters/actionlint/internal/validation/host_test.go',
+		'adapters/actionlint/main.go',
+		'adapters/actionlint/go.mod',
+		'schemas/bundle.go',
+		'registry/plugins/example/versions/example.json',
+		'package.json',
+		'bun.lock',
+		'tsconfig.json',
+		'scripts/validate.sh',
 	]) {
 		assert.equal(publishes(file), false, file);
 	}
@@ -48,16 +57,12 @@ test('action filters cover the public CLI dependency graph and exclude registry 
 		'action.yml',
 		'check/action.yml',
 		'publish/action.yml',
+		'go.mod',
+		'go.sum',
+		'.github/action-major-version',
 		'cmd/registry/main.go',
-		'adapters/actionlint/main.go',
-		'adapters/actionlint/go.mod',
-		'schemas/bundle.go',
+		'internal/registry/export.go',
 		'schemas/receipt.schema.json',
-		'registry/plugins/example/versions/example.json',
-		'package.json',
-		'bun.lock',
-		'tsconfig.json',
-		'scripts/validate.sh',
 	]) {
 		assert.ok(publishes(file), file);
 	}

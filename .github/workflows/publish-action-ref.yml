@@ -4,21 +4,13 @@ on:
   push:
     branches: [master]
     paths:
-      - /go.*
-      - /package.json
-      - /bun.lock
-      - /tsconfig.json
-      - /.github/action-major-version
-      - /**/action.yml
-      - /actions/src/**
-      - /scripts/validate.sh
-      - /cmd/registry/**/*.go
-      - /internal/**/*.go
-      - /schemas/*.go
-      - /schemas/*.schema.json
-      - /adapters/actionlint/go.*
-      - /adapters/actionlint/**/*.go
-      - /registry/plugins/**/*.json
+      - go.*
+      - .github/action-major-version
+      - "**/action.yml"
+      - actions/src/**
+      - cmd/registry/**/*.go
+      - internal/**/*.go
+      - schemas/*.schema.json
       - "!**/*test.go"
 
 permissions: {}
