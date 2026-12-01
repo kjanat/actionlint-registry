@@ -115,7 +115,7 @@ export class HTTPClient {
 			const response = await fetch(url, {
 				...init,
 				redirect: 'error',
-				signal: AbortSignal.timeout(30_000),
+				signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000),
 				headers: { 'User-Agent': 'actionlint-registry/1', ...init.headers },
 			});
 			if (!response.ok) {

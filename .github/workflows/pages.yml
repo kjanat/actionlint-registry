@@ -5,16 +5,6 @@ on:
   schedule:
     - cron: "23 */6 * * *"
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      registry-publication:
-        description: Deploy the registry writer's committed records.
-        type: boolean
-        default: false
-    secrets:
-      REGISTRY_APP_PRIVATE_KEY:
-        description: The publish job signs a registry App token with this key to store snapshot attestations.
-        required: true
 
 permissions: {}
 cache-mode: none
@@ -26,8 +16,6 @@ concurrency:
 
 jobs:
   build:
-    # Admission deploys its App commit explicitly before completing the publication lease.
-    if: inputs.registry-publication || github.event_name != 'push' || github.actor != 'actionlint-plugin-registry[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: { contents: read }
@@ -98,7 +86,7 @@ jobs:
         with:
           ref: ${{ needs.build.outputs.revision }}
           persist-credentials: false
-      - uses: kjanat/mise-action@ba8cdde9e7e3d26d190654d59b29bfeef2fb285c # v6
+      - uses: kjanat/mise-action@f60f3913dadcd73bd6bc07982ece93d705bf74bc # v6
         with: { install_args: oras, cache: false }
       - name: Download the Pages tarball
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8

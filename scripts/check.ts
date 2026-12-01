@@ -3,6 +3,7 @@ import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } fro
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { waitForCatalogueRelease } from '@/scripts/catalogue-visibility.ts';
 import { cleanEnvironment, execute, executeResult, object, strings } from '@/scripts/process.ts';
 
 interface InstallationOptions {
@@ -119,7 +120,11 @@ async function seedOCICache(catalogue: string, directory: string, digest: string
 	}
 }
 
-export async function checkPublished(options: PublishedOptions, run = execute) {
+export async function checkPublished(
+	options: PublishedOptions,
+	run = execute,
+	waitForRelease = waitForCatalogueRelease,
+) {
 	await prepareReport(options, [options.receipt]);
 	const receipt = object(JSON.parse(await readFile(options.receipt, 'utf8')));
 	if (
@@ -151,14 +156,20 @@ export async function checkPublished(options: PublishedOptions, run = execute) {
 	) {
 		throw new Error('Delivery release tag differs from the tested candidate');
 	}
-	return verifyInstallation(options, {
-		kind: 'published',
-		artifact,
-		version: options.tag,
-		...(receipt.installation === undefined || object(receipt.installation).name === undefined
-			? {}
-			: { name: string(object(receipt.installation).name, 'installed package name') }),
-	}, run);
+	return verifyInstallation(
+		options,
+		{
+			kind: 'published',
+			artifact,
+			version: options.tag,
+			...(receipt.installation === undefined || object(receipt.installation).name === undefined
+				? {}
+				: { name: string(object(receipt.installation).name, 'installed package name') }),
+		},
+		run,
+		executeResult,
+		waitForRelease,
+	);
 }
 
 async function prepareReport(options: InstallationOptions, extraInputs: string[]) {
@@ -178,6 +189,7 @@ async function verifyInstallation(
 	source: Source,
 	run = execute,
 	runResult = executeResult,
+	waitForRelease = waitForCatalogueRelease,
 ) {
 	const root = await mkdtemp(join(tmpdir(), 'registry-candidate-'));
 	try {
@@ -281,6 +293,7 @@ async function verifyInstallation(
 		const version = source.kind === 'published'
 			? source.version
 			: `v${string(artifact.plugin_version, 'version').replace(/^v/u, '')}`;
+		if (source.kind === 'published') await waitForRelease(name, version);
 		const install = ['plugin', 'install', name, '--version', version, '--json'];
 		if (source.kind === 'candidate') {
 			install.push('--registry', `${pathToFileURL(catalogue).href}/`);
