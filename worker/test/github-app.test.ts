@@ -3,8 +3,10 @@ import { createPrivateKey } from 'node:crypto';
 import { exportPKCS8, exportSPKI, generateKeyPair, importSPKI, jwtVerify } from 'jose';
 import type { DeploymentProtectionRuleReview, GitHubAppConfig, GitHubFetch } from '#github-app';
 import {
+	ActionMajorVersionFileAtCommitLookupFailure,
 	DeploymentProtectionRuleReviewFailure,
 	dispatchAdmission,
+	readActionMajorVersionFileAtCommit,
 	submitDeploymentProtectionRuleReview,
 } from '#github-app';
 
@@ -437,6 +439,121 @@ describe('GitHub App deployment protection rule review', () => {
 				calls++;
 				return Response.json({});
 			})).rejects.toMatchObject({ details: { code: 'invalid', stage } });
+			expect(calls).toBe(0);
+		}
+	});
+});
+
+describe('GitHub App action major version file lookup', () => {
+	const commitSHA = 'b'.repeat(40);
+	const contentsURL =
+		`https://api.github.com/repos/kjanat/actionlint-registry/contents/.github/action-major-version?ref=${commitSHA}`;
+
+	function contentsGrant(): Record<string, unknown> {
+		return { ...grant(), permissions: { contents: 'read', metadata: 'read' } };
+	}
+
+	function lookupFetcher(contents: () => Response | Promise<Response>): { fetcher: GitHubFetch; requests: Request[] } {
+		const requests: Request[] = [];
+		return {
+			requests,
+			fetcher: async request => {
+				requests.push(request);
+				return requests.length === 1 ? Response.json(contentsGrant(), { status: 201 }) : contents();
+			},
+		};
+	}
+
+	test('It requests a contents token and reads the raw file at the commit.', async () => {
+		const { fetcher, requests } = lookupFetcher(() => new Response('2\n'));
+		expect(await readActionMajorVersionFileAtCommit(config(), commitSHA, fetcher)).toEqual({
+			kind: 'present',
+			fileContents: '2\n',
+		});
+		expect(requests).toHaveLength(2);
+		const [tokenRequest, contentsRequest] = requests;
+		expect(await tokenRequest?.json()).toEqual({
+			repository_ids: [1424600475],
+			permissions: { contents: 'read' },
+		});
+		expect(contentsRequest?.method).toBe('GET');
+		expect(contentsRequest?.redirect).toBe('manual');
+		expect(contentsRequest?.url).toBe(contentsURL);
+		expect(Object.fromEntries(contentsRequest?.headers ?? [])).toEqual({
+			authorization: 'Bearer ghs_test_installation_token',
+			accept: 'application/vnd.github.raw+json',
+			'user-agent': 'actionlint-registry',
+			'x-github-api-version': '2026-03-10',
+		});
+	});
+
+	test('It reports an absent file for a 404 response.', async () => {
+		const { fetcher } = lookupFetcher(() => Response.json({ message: 'Not Found' }, { status: 404 }));
+		expect(await readActionMajorVersionFileAtCommit(config(), commitSHA, fetcher)).toEqual({ kind: 'absent' });
+	});
+
+	test('It classifies lookup failures without exposing upstream text or the token.', async () => {
+		const failures: Array<[() => Response | Promise<Response>, Record<string, unknown>]> = [
+			[
+				() => Response.json({ message: 'secret upstream ghs_test_installation_token' }, { status: 500 }),
+				{ code: 'http-error', stage: 'action-major-version-file-lookup', status: 500 },
+			],
+			[
+				() => new Response(null, { status: 302, headers: { location: 'https://other.example/' } }),
+				{ code: 'http-error', stage: 'action-major-version-file-lookup', status: 302 },
+			],
+			[
+				() => {
+					throw new Error('secret network failure for Bearer ghs_test_installation_token');
+				},
+				{ code: 'request-failed', stage: 'action-major-version-file-lookup' },
+			],
+			[() => new Response('1'.repeat(65)), { code: 'invalid', stage: 'action-major-version-file-response' }],
+			[() => new Response(new Uint8Array([0xff])), { code: 'invalid', stage: 'action-major-version-file-response' }],
+		];
+		for (const [contents, details] of failures) {
+			const { fetcher, requests } = lookupFetcher(contents);
+			try {
+				await readActionMajorVersionFileAtCommit(config(), commitSHA, fetcher);
+				throw new Error('The lookup unexpectedly succeeded.');
+			} catch (error) {
+				expect(error).toBeInstanceOf(ActionMajorVersionFileAtCommitLookupFailure);
+				expect(error).toMatchObject({ details });
+				expect(JSON.stringify(error)).not.toContain('secret');
+				expect(JSON.stringify(error)).not.toContain('ghs_');
+			}
+			expect(requests).toHaveLength(2);
+		}
+	});
+
+	test('It accepts a file of exactly 64 bytes.', async () => {
+		const { fetcher } = lookupFetcher(() => new Response('1'.repeat(64)));
+		expect(await readActionMajorVersionFileAtCommit(config(), commitSHA, fetcher)).toEqual({
+			kind: 'present',
+			fileContents: '1'.repeat(64),
+		});
+	});
+
+	test('It refuses contents grants with other permissions before the lookup.', () => {
+		for (const permissions of [{ contents: 'write', metadata: 'read' }, { contents: 'read', deployments: 'write' }]) {
+			let calls = 0;
+			expect(readActionMajorVersionFileAtCommit(config(), commitSHA, async () => {
+				calls++;
+				return Response.json({ ...grant(), permissions }, { status: 201 });
+			})).rejects.toMatchObject({
+				details: { code: 'invalid', stage: 'installation-grant', reason: 'permissions' },
+			});
+			expect(calls).toBe(1);
+		}
+	});
+
+	test('It refuses a malformed commit SHA before any GitHub request.', () => {
+		for (const malformedCommitSHA of ['', 'b'.repeat(39), 'B'.repeat(40), `${'b'.repeat(40)}&ref=main`, '../x']) {
+			let calls = 0;
+			expect(readActionMajorVersionFileAtCommit(config(), malformedCommitSHA, async () => {
+				calls++;
+				return Response.json({});
+			})).rejects.toMatchObject({ details: { code: 'invalid', stage: 'action-major-version-file-lookup' } });
 			expect(calls).toBe(0);
 		}
 	});
