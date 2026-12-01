@@ -1,6 +1,19 @@
 /** @jsxImportSource preact */
 import { constants } from 'node:fs';
-import { chmod, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
+import {
+	chmod,
+	copyFile,
+	lstat,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rename,
+	rm,
+	rmdir,
+	unlink,
+	writeFile,
+} from 'node:fs/promises';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render } from 'preact-render-to-string';
@@ -14,7 +27,8 @@ import type { SiteData } from '#schema.ts';
 
 const siteManifest = '.registry-site-files.json';
 const exportManifest = '.registry-export-files.json';
-const publicJSON = /^(?:(?:index|statuses|downloads)\.json|(?:plugins|compatibility|schemas)\/(?:[a-z0-9_-][a-z0-9._-]*\/)*[a-z0-9_-][a-z0-9._-]*\.json)$/i;
+const publicJSON =
+	/^(?:(?:index|statuses|downloads)\.json|(?:plugins|compatibility|schemas)\/(?:[a-z0-9_-][a-z0-9._-]*\/)*[a-z0-9_-][a-z0-9._-]*\.json)$/i;
 const decodeManifest = Schema.decodeUnknownSync(
 	Schema.fromJsonString(Schema.Array(Schema.String.check(Schema.isPattern(publicJSON)))),
 );
@@ -151,7 +165,10 @@ async function publicExportFiles(source: string, marked: boolean, inPlace: boole
 async function legacyExportFiles(source: string, files: Set<string>): Promise<Set<string>> {
 	const schemas = await readdir(new URL('../../schemas/', import.meta.url));
 	const exported = new Set([
-		'index.json', 'statuses.json', 'downloads.json', 'schemas/registry.schema.json',
+		'index.json',
+		'statuses.json',
+		'downloads.json',
+		'schemas/registry.schema.json',
 		...schemas.filter(name => name.endsWith('.schema.json')).map(name => `schemas/${name}`),
 	].filter(path => files.has(path)));
 	async function read(path: string) {

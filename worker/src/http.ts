@@ -1,6 +1,7 @@
 import type { Policy } from '#auth';
 import { bearer } from '#auth';
 import { HttpError } from '#model';
+import { registryRepository } from '#registry-repository';
 
 export function json(value: unknown, status = 200): Response {
 	return Response.json(value, {
@@ -11,6 +12,8 @@ export function json(value: unknown, status = 200): Response {
 		},
 	});
 }
+
+export const githubWebhookPath = '/v1/github/webhooks';
 
 export function errorResponse(error: HttpError): Response {
 	return json({ error: error.message, code: error.code }, error.status);
@@ -26,7 +29,7 @@ export function preflight(
 			!/^[1-9][0-9]*$/u.test(policy.REGISTRY_REPOSITORY_ID)
 			|| policy.REGISTRY_ORIGIN !== 'https://registry.actionlint.kjanat.dev'
 			|| policy.REGISTRY_WORKFLOW_REF
-				!== 'kjanat/actionlint-registry/.github/workflows/admission.yml@refs/heads/master'
+				!== `${registryRepository.fullName}/.github/workflows/admission.yml@refs/heads/master`
 		) {
 			return json({ error: 'The publication inbox is not configured correctly.' }, 503);
 		}
@@ -39,7 +42,7 @@ export function preflight(
 			return new Response(
 				request.method === 'HEAD'
 					? null
-					: '<!doctype html><html><head><meta name="go-import" content="registry.actionlint.kjanat.dev git https://github.com/kjanat/actionlint-registry"></head></html>',
+					: `<!doctype html><html><head><meta name="go-import" content="registry.actionlint.kjanat.dev git https://github.com/${registryRepository.fullName}"></head></html>`,
 				{
 					headers: {
 						'content-type': 'text/html; charset=utf-8',
@@ -59,6 +62,9 @@ export function preflight(
 			request.method === 'GET'
 			&& /^\/v1\/submissions\/[0-9a-f-]{36}$/u.test(url.pathname)
 		) {
+			return undefined;
+		}
+		if (request.method === 'POST' && url.pathname === githubWebhookPath) {
 			return undefined;
 		}
 		if (

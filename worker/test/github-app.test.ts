@@ -1,8 +1,12 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { createPrivateKey } from 'node:crypto';
 import { exportPKCS8, exportSPKI, generateKeyPair, importSPKI, jwtVerify } from 'jose';
-import type { GitHubAppConfig, GitHubFetch } from '#github-app';
-import { dispatchAdmission } from '#github-app';
+import type { DeploymentProtectionRuleReview, GitHubAppConfig, GitHubFetch } from '#github-app';
+import {
+	DeploymentProtectionRuleReviewFailure,
+	dispatchAdmission,
+	submitDeploymentProtectionRuleReview,
+} from '#github-app';
 
 let privateKey = '';
 let githubPrivateKey = '';
@@ -98,6 +102,16 @@ describe('GitHub App dispatch', () => {
 		}
 	});
 
+	test('It gives each admission request its own ten-second timeout.', async () => {
+		using timeout = spyOn(AbortSignal, 'timeout').mockImplementation(() => new AbortController().signal);
+		let calls = 0;
+		await dispatchAdmission(config(), async () =>
+			++calls === 1
+				? Response.json(grant(), { status: 201 })
+				: new Response(null, { status: 204 }));
+		expect(timeout.mock.calls).toEqual([[10000], [10000]]);
+	});
+
 	test('It accepts a legacy dispatch response without a run ID.', async () => {
 		let calls = 0;
 		const result = await dispatchAdmission(config(), async () =>
@@ -191,6 +205,19 @@ describe('GitHub App dispatch', () => {
 		}
 	});
 
+	test('It classifies a missing App binding as a configuration failure before signing.', async () => {
+		for (const binding of ['GITHUB_APP_CLIENT_ID', 'GITHUB_APP_INSTALLATION_ID']) {
+			const input = config();
+			Reflect.deleteProperty(input, binding);
+			let calls = 0;
+			await expect(dispatchAdmission(input, async () => {
+				calls++;
+				return Response.json({});
+			})).rejects.toMatchObject({ details: { code: 'invalid', stage: 'configuration' } });
+			expect(calls).toBe(0);
+		}
+	});
+
 	test('It refuses installation tokens with extra permissions or a different repository.', async () => {
 		for (
 			const response of [
@@ -263,6 +290,154 @@ describe('GitHub App dispatch', () => {
 				++calls === 1
 					? Response.json(grant(), { status: 201 })
 					: response)).rejects.toThrow('The GitHub App could not dispatch registry validation.');
+		}
+	});
+});
+
+describe('GitHub App deployment protection rule review', () => {
+	const review: DeploymentProtectionRuleReview = {
+		workflowRunID: '5678',
+		environmentName: 'registry',
+		state: 'approved',
+		comment: 'The registry bot approved a push run on refs/heads/master.',
+	};
+
+	function deploymentsGrant(): Record<string, unknown> {
+		return { ...grant(), permissions: { deployments: 'write', metadata: 'read' } };
+	}
+
+	test('It requests a deployments token and posts the review to the run callback.', async () => {
+		const requests: Request[] = [];
+		await submitDeploymentProtectionRuleReview(config(githubPrivateKey), review, async request => {
+			requests.push(request);
+			expect(request.method).toBe('POST');
+			expect(request.redirect).toBe('manual');
+			expect(request.headers.get('x-github-api-version')).toBe('2026-03-10');
+			if (requests.length === 1) {
+				expect(request.url).toBe('https://api.github.com/app/installations/1234/access_tokens');
+				expect(await request.json()).toEqual({
+					repository_ids: [1424600475],
+					permissions: { deployments: 'write' },
+				});
+				return Response.json(deploymentsGrant(), { status: 201 });
+			}
+			expect(request.url).toBe(
+				'https://api.github.com/repos/kjanat/actionlint-registry/actions/runs/5678/deployment_protection_rule',
+			);
+			expect(request.headers.get('authorization')).toBe('Bearer ghs_test_installation_token');
+			expect(request.headers.get('accept')).toBe('application/vnd.github+json');
+			expect(request.headers.get('content-type')).toBe('application/json');
+			expect(request.headers.get('user-agent')).toBe('actionlint-registry');
+			expect(await request.json()).toEqual({
+				environment_name: 'registry',
+				state: 'approved',
+				comment: 'The registry bot approved a push run on refs/heads/master.',
+			});
+			return new Response(null, { status: 204 });
+		});
+		expect(requests).toHaveLength(2);
+	});
+
+	test('It refuses deployments grants with other permissions or repositories before the callback.', async () => {
+		const cases: Array<{ response: Record<string, unknown>; reason: string }> = [
+			{ response: { ...grant(), permissions: { actions: 'write', metadata: 'read' } }, reason: 'permissions' },
+			{ response: { ...grant(), permissions: { deployments: 'read' } }, reason: 'permissions' },
+			{ response: { ...grant(), permissions: { deployments: 'write', actions: 'write' } }, reason: 'permissions' },
+			{ response: { ...grant(), permissions: { deployments: 'write', contents: 'read' } }, reason: 'permissions' },
+			{ response: { ...grant(), permissions: { deployments: 'write', metadata: 'write' } }, reason: 'permissions' },
+			{ response: { ...grant(), permissions: { deployments: 'write', toString: 'read' } }, reason: 'permissions' },
+			{ response: { ...deploymentsGrant(), repositories: [] }, reason: 'repositories-count' },
+			{
+				response: {
+					...deploymentsGrant(),
+					repositories: [
+						{ id: 1424600475, full_name: 'kjanat/actionlint-registry' },
+						{ id: 99, full_name: 'kjanat/other' },
+					],
+				},
+				reason: 'repositories-count',
+			},
+			{
+				response: { ...deploymentsGrant(), repositories: [{ id: 99, full_name: 'kjanat/actionlint-registry' }] },
+				reason: 'repository-identity',
+			},
+			{
+				response: { ...deploymentsGrant(), repositories: [{ id: 1424600475, full_name: 'attacker/registry' }] },
+				reason: 'repository-identity',
+			},
+			{ response: { ...deploymentsGrant(), token: 'secret\nheader' }, reason: 'token-format' },
+			{ response: { ...deploymentsGrant(), expires_at: new Date(Date.now() + 29000).toISOString() }, reason: 'expiry' },
+		];
+		for (const item of cases) {
+			let calls = 0;
+			await expect(submitDeploymentProtectionRuleReview(config(), review, async () => {
+				calls++;
+				return Response.json(item.response, { status: 201 });
+			})).rejects.toMatchObject({
+				details: { code: 'invalid', stage: 'installation-grant', reason: item.reason },
+			});
+			expect(calls).toBe(1);
+		}
+	});
+
+	test('It classifies callback failures without exposing upstream text or the token.', async () => {
+		const callbacks: Array<[() => Response | Promise<Response>, Record<string, unknown>]> = [
+			[
+				() => Response.json({ message: 'secret upstream ghs_test_installation_token' }, { status: 422 }),
+				{ code: 'http-error', stage: 'deployment-protection-rule-review', status: 422 },
+			],
+			[
+				() => new Response(null, { status: 302, headers: { location: 'https://other.example/' } }),
+				{ code: 'http-error', stage: 'deployment-protection-rule-review', status: 302 },
+			],
+			[
+				() => Response.json({ message: 'secret upstream' }),
+				{ code: 'invalid', stage: 'deployment-protection-rule-review' },
+			],
+			[
+				() => {
+					throw new Error('secret network failure for Bearer ghs_test_installation_token');
+				},
+				{ code: 'request-failed', stage: 'deployment-protection-rule-review' },
+			],
+		];
+		for (const [callback, details] of callbacks) {
+			let calls = 0;
+			try {
+				await submitDeploymentProtectionRuleReview(
+					config(),
+					review,
+					async () => ++calls === 1 ? Response.json(deploymentsGrant(), { status: 201 }) : callback(),
+				);
+				throw new Error('The review unexpectedly succeeded.');
+			} catch (error) {
+				expect(error).toBeInstanceOf(DeploymentProtectionRuleReviewFailure);
+				expect(error).toMatchObject({ details });
+				expect(error).not.toHaveProperty('cause');
+				expect(JSON.stringify(error)).not.toContain('secret');
+				expect(JSON.stringify(error)).not.toContain('ghs_');
+				expect(String(error)).toBe(
+					'DeploymentProtectionRuleReviewFailure: The GitHub App could not review the deployment.',
+				);
+			}
+			expect(calls).toBe(2);
+		}
+	});
+
+	test('It refuses an invalid run ID or configuration before any GitHub request.', async () => {
+		const cases: Array<[GitHubAppConfig, DeploymentProtectionRuleReview, string]> = [
+			[config(), { ...review, workflowRunID: '../../../app' }, 'deployment-protection-rule-review'],
+			[config(), { ...review, workflowRunID: '0' }, 'deployment-protection-rule-review'],
+			[{ ...config(), REGISTRY_REPOSITORY_ID: '99' }, review, 'configuration'],
+			[config('secret private key'), review, 'signing'],
+		];
+		for (const [input, item, stage] of cases) {
+			let calls = 0;
+			await expect(submitDeploymentProtectionRuleReview(input, item, async () => {
+				calls++;
+				return Response.json({});
+			})).rejects.toMatchObject({ details: { code: 'invalid', stage } });
+			expect(calls).toBe(0);
 		}
 	});
 });

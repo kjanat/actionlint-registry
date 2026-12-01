@@ -39,6 +39,10 @@ command = "run"
 args    = ["biome"]
 env     = { RUNNER_DIR = "worker" }
 
+[tasks.format]
+alias = ["kfmt", "fmt", "f"]
+run   = "kprint fmt"
+
 [tasks.setup]
 description = "Install project dependencies."
 run         = ["runner i -f @kjanat-actionlint/registry-site:browser:install"]

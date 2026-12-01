@@ -115,7 +115,9 @@ export const entrySchema = Schema.Struct({
 	),
 	published_at: timestamp,
 	artifact: Schema.Struct({ metadata, plugin_id: Schema.String.pipe(Schema.optionalKey) }).pipe(Schema.optionalKey),
-	validation: Schema.Struct({ metadata: legacyMetadata, plugin_id: Schema.String.pipe(Schema.optionalKey) }).pipe(Schema.optionalKey),
+	validation: Schema.Struct({ metadata: legacyMetadata, plugin_id: Schema.String.pipe(Schema.optionalKey) }).pipe(
+		Schema.optionalKey,
+	),
 }).check(
 	Schema.makeFilter(entry => {
 		const { submission } = entry;

@@ -1,4 +1,5 @@
 import { importPKCS8, SignJWT } from 'jose';
+import { registryRepository } from '#registry-repository';
 
 export interface GitHubAppConfig {
 	GITHUB_APP_CLIENT_ID: string;
@@ -13,18 +14,27 @@ export interface DispatchResult {
 
 export type GitHubFetch = (request: Request) => Promise<Response>;
 
-type RequestStage = 'installation-token' | 'workflow-dispatch';
-type DispatchStage = RequestStage | 'configuration' | 'signing' | 'installation-grant' | 'dispatch-response';
+type InstallationGrantFailureReason =
+	| 'permissions'
+	| 'repositories-count'
+	| 'repository-identity'
+	| 'token-format'
+	| 'expiry';
+type InstallationTokenStage = 'configuration' | 'signing' | 'installation-token' | 'installation-grant';
 
-type DispatchFailureDetails =
-	| { code: 'invalid'; stage: DispatchStage }
-	| {
-		code: 'invalid';
-		stage: 'installation-grant';
-		reason: 'permissions' | 'repositories-count' | 'repository-identity' | 'token-format' | 'expiry';
-	}
-	| { code: 'request-failed'; stage: RequestStage }
-	| { code: 'http-error'; stage: RequestStage; status: number };
+type GitHubAppFailureDetails<RequestStage extends string, ResponseStage extends string> =
+	| { code: 'invalid'; stage: InstallationTokenStage | RequestStage | ResponseStage }
+	| { code: 'invalid'; stage: 'installation-grant'; reason: InstallationGrantFailureReason }
+	| { code: 'request-failed'; stage: 'installation-token' | RequestStage }
+	| { code: 'http-error'; stage: 'installation-token' | RequestStage; status: number };
+
+type DispatchFailureDetails = GitHubAppFailureDetails<'workflow-dispatch', 'dispatch-response'>;
+export type DeploymentProtectionRuleReviewFailureDetails = GitHubAppFailureDetails<
+	'deployment-protection-rule-review',
+	never
+>;
+
+type GitHubAppFailureConstructor<Details> = new(details: Details) => Error;
 
 /** Only locally constructed classifications survive; never retain upstream errors or their causes. */
 export class DispatchFailure extends Error {
@@ -34,8 +44,22 @@ export class DispatchFailure extends Error {
 	}
 }
 
-const repository = 'kjanat/actionlint-registry';
-const repositoryID = '1424600475';
+export class DeploymentProtectionRuleReviewFailure extends Error {
+	constructor(readonly details: DeploymentProtectionRuleReviewFailureDetails) {
+		super('The GitHub App could not review the deployment.');
+		this.name = 'DeploymentProtectionRuleReviewFailure';
+	}
+}
+
+export type InstallationTokenPermissionSet = { readonly actions: 'write' } | { readonly deployments: 'write' };
+
+export interface DeploymentProtectionRuleReview {
+	workflowRunID: string;
+	environmentName: string;
+	state: 'approved' | 'rejected';
+	comment: string;
+}
+
 const api = 'https://api.github.com';
 const maxResponse = 65536;
 
@@ -103,12 +127,18 @@ async function responseJSON(response: Response): Promise<Record<string, unknown>
 	}
 }
 
-async function post(
+async function post<RequestStage extends string>(
+	failure: GitHubAppFailureConstructor<
+		| { code: 'invalid'; stage: RequestStage }
+		| { code: 'request-failed'; stage: RequestStage }
+		| { code: 'http-error'; stage: RequestStage; status: number }
+	>,
 	fetcher: GitHubFetch,
 	stage: RequestStage,
 	path: string,
 	token: string,
 	body: unknown,
+	signal = AbortSignal.timeout(10000),
 ): Promise<Response> {
 	let response: Response;
 	try {
@@ -118,7 +148,7 @@ async function post(
 				// Workerd supports manual/follow only. Reject non-2xx below;
 				// never forward the installation token across a redirect.
 				redirect: 'manual',
-				signal: AbortSignal.timeout(10000),
+				signal,
 				headers: {
 					authorization: `Bearer ${token}`,
 					accept: 'application/vnd.github+json',
@@ -130,7 +160,7 @@ async function post(
 			}),
 		);
 	} catch {
-		throw new DispatchFailure({ code: 'request-failed', stage });
+		throw new failure({ code: 'request-failed', stage });
 	}
 	if (!response.ok) {
 		try {
@@ -139,25 +169,31 @@ async function post(
 			// Cancellation errors cannot replace the known HTTP failure or expose response details.
 		}
 		if (!Number.isInteger(response.status) || response.status < 100 || response.status > 599) {
-			throw new DispatchFailure({ code: 'invalid', stage });
+			throw new failure({ code: 'invalid', stage });
 		}
-		throw new DispatchFailure({ code: 'http-error', stage, status: response.status });
+		throw new failure({ code: 'http-error', stage, status: response.status });
 	}
 	return response;
 }
 
-/** Dispatch only wakes the trusted consumer; the durable OIDC receipt remains its authority. */
-export async function dispatchAdmission(
+export function isGitHubAppConfigurationWellFormed(config: GitHubAppConfig): boolean {
+	return typeof config.GITHUB_APP_CLIENT_ID === 'string'
+		&& /^[A-Za-z0-9_.-]{1,128}$/u.test(config.GITHUB_APP_CLIENT_ID)
+		&& typeof config.GITHUB_APP_INSTALLATION_ID === 'string'
+		&& /^[1-9][0-9]{0,19}$/u.test(config.GITHUB_APP_INSTALLATION_ID)
+		&& config.REGISTRY_REPOSITORY_ID === registryRepository.id;
+}
+
+async function mintRegistryRepositoryInstallationToken(
+	failure: GitHubAppFailureConstructor<GitHubAppFailureDetails<never, never>>,
 	config: GitHubAppConfig,
-	fetcher: GitHubFetch = request => fetch(request),
-): Promise<DispatchResult> {
-	let stage: DispatchStage = 'configuration';
+	fetcher: GitHubFetch,
+	requestedPermissionSet: InstallationTokenPermissionSet,
+	signal?: AbortSignal,
+): Promise<string> {
+	let stage: InstallationTokenStage = 'configuration';
 	try {
-		if (
-			!/^[A-Za-z0-9_.-]{1,128}$/u.test(config.GITHUB_APP_CLIENT_ID)
-			|| !/^[1-9][0-9]{0,19}$/u.test(config.GITHUB_APP_INSTALLATION_ID)
-			|| config.REGISTRY_REPOSITORY_ID !== repositoryID
-		) throw new Error('The GitHub App configuration is invalid.');
+		if (!isGitHubAppConfigurationWellFormed(config)) throw new Error('The GitHub App configuration is invalid.');
 		stage = 'signing';
 		const now = Math.floor(Date.now() / 1000);
 		const key = await importPKCS8(pkcs8(config.GITHUB_APP_PRIVATE_KEY), 'RS256');
@@ -168,31 +204,38 @@ export async function dispatchAdmission(
 			.setExpirationTime(now + 300)
 			.sign(key);
 		const response = await post(
+			failure,
 			fetcher,
 			'installation-token',
 			`/app/installations/${config.GITHUB_APP_INSTALLATION_ID}/access_tokens`,
 			jwt,
 			{
-				repository_ids: [Number(repositoryID)],
-				permissions: { actions: 'write' },
+				repository_ids: [Number(registryRepository.id)],
+				permissions: requestedPermissionSet,
 			},
+			signal,
 		);
 		stage = 'installation-token';
 		const grant = await responseJSON(response);
 		stage = 'installation-grant';
-		const permissions = record(grant.permissions);
+		const grantedPermissions = record(grant.permissions);
+		const requestedPermissions = Object.entries(requestedPermissionSet);
 		if (
-			permissions.actions !== 'write'
-			|| Object.entries(permissions).some(([name, value]) =>
-				name !== 'actions' && (name !== 'metadata' || value !== 'read')
+			requestedPermissions.some(([name, access]) => grantedPermissions[name] !== access)
+			|| Object.entries(grantedPermissions).some(([name, access]) =>
+				!requestedPermissions.some(([requestedName]) => requestedName === name)
+				&& (name !== 'metadata' || access !== 'read')
 			)
-		) throw new DispatchFailure({ code: 'invalid', stage, reason: 'permissions' });
+		) throw new failure({ code: 'invalid', stage, reason: 'permissions' });
 		if (!Array.isArray(grant.repositories) || grant.repositories.length !== 1) {
-			throw new DispatchFailure({ code: 'invalid', stage, reason: 'repositories-count' });
+			throw new failure({ code: 'invalid', stage, reason: 'repositories-count' });
 		}
 		const grantedRepository = record(grant.repositories[0]);
-		if (grantedRepository.id !== Number(repositoryID) || grantedRepository.full_name !== repository) {
-			throw new DispatchFailure({ code: 'invalid', stage, reason: 'repository-identity' });
+		if (
+			grantedRepository.id !== Number(registryRepository.id)
+			|| grantedRepository.full_name !== registryRepository.fullName
+		) {
+			throw new failure({ code: 'invalid', stage, reason: 'repository-identity' });
 		}
 		// Opaque bearer credentials: GitHub's stateless tokens exceed the old
 		// length and contain JWT punctuation. Validate transport safety only.
@@ -200,20 +243,35 @@ export async function dispatchAdmission(
 			typeof grant.token !== 'string' || grant.token.length > 8192
 			|| !/^[A-Za-z0-9._~+/-]+=*$/u.test(grant.token)
 		) {
-			throw new DispatchFailure({ code: 'invalid', stage, reason: 'token-format' });
+			throw new failure({ code: 'invalid', stage, reason: 'token-format' });
 		}
 		if (
 			typeof grant.expires_at !== 'string' || !Number.isFinite(Date.parse(grant.expires_at))
 			|| Date.parse(grant.expires_at) <= Date.now() + 30000
-		) throw new DispatchFailure({ code: 'invalid', stage, reason: 'expiry' });
-		const dispatched = await post(
-			fetcher,
-			'workflow-dispatch',
-			`/repos/${repository}/actions/workflows/admission.yml/dispatches`,
-			grant.token,
-			{ ref: 'master' },
-		);
-		stage = 'dispatch-response';
+		) throw new failure({ code: 'invalid', stage, reason: 'expiry' });
+		return grant.token;
+	} catch (error) {
+		// Upstream errors may contain credentials or signed request details.
+		if (error instanceof failure) throw error;
+		throw new failure({ code: 'invalid', stage });
+	}
+}
+
+/** Dispatch only wakes the trusted consumer; the durable OIDC receipt remains its authority. */
+export async function dispatchAdmission(
+	config: GitHubAppConfig,
+	fetcher: GitHubFetch = request => fetch(request),
+): Promise<DispatchResult> {
+	const token = await mintRegistryRepositoryInstallationToken(DispatchFailure, config, fetcher, { actions: 'write' });
+	const dispatched = await post(
+		DispatchFailure,
+		fetcher,
+		'workflow-dispatch',
+		`/repos/${registryRepository.fullName}/actions/workflows/admission.yml/dispatches`,
+		token,
+		{ ref: 'master' },
+	);
+	try {
 		// Earlier GitHub API versions returned 204 without a workflow run identity.
 		if (dispatched.status === 204) return { runID: null };
 		if (dispatched.status !== 200) {
@@ -228,9 +286,37 @@ export async function dispatchAdmission(
 			throw new Error('GitHub returned an invalid workflow run identity.');
 		}
 		return { runID: String(result.workflow_run_id) };
-	} catch (error) {
-		// Upstream errors may contain credentials or signed request details.
-		if (error instanceof DispatchFailure) throw error;
-		throw new DispatchFailure({ code: 'invalid', stage });
+	} catch {
+		throw new DispatchFailure({ code: 'invalid', stage: 'dispatch-response' });
 	}
+}
+
+export async function submitDeploymentProtectionRuleReview(
+	config: GitHubAppConfig,
+	review: DeploymentProtectionRuleReview,
+	fetcher: GitHubFetch = request => fetch(request),
+	signal?: AbortSignal,
+): Promise<void> {
+	if (!/^[1-9][0-9]{0,19}$/u.test(review.workflowRunID)) {
+		throw new DeploymentProtectionRuleReviewFailure({ code: 'invalid', stage: 'deployment-protection-rule-review' });
+	}
+	const token = await mintRegistryRepositoryInstallationToken(
+		DeploymentProtectionRuleReviewFailure,
+		config,
+		fetcher,
+		{ deployments: 'write' },
+		signal,
+	);
+	const reviewed = await post(
+		DeploymentProtectionRuleReviewFailure,
+		fetcher,
+		'deployment-protection-rule-review',
+		`/repos/${registryRepository.fullName}/actions/runs/${review.workflowRunID}/deployment_protection_rule`,
+		token,
+		{ environment_name: review.environmentName, state: review.state, comment: review.comment },
+		signal,
+	);
+	if (reviewed.status === 204) return;
+	await reviewed.body?.cancel().catch(() => undefined);
+	throw new DeploymentProtectionRuleReviewFailure({ code: 'invalid', stage: 'deployment-protection-rule-review' });
 }
