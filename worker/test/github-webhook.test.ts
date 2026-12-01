@@ -1,9 +1,26 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { createHmac } from 'node:crypto';
 import { exportPKCS8, generateKeyPair } from 'jose';
+import type { PendingActionBumpDeploymentReviewHold } from '#action-bump-deployment-review';
 import type { GitHubFetch } from '#github-app';
-import type { GitHubWebhookConfig } from '#github-webhook';
+import type { ActionBumpDeploymentReviewDependencies, GitHubWebhookConfig } from '#github-webhook';
 import { handleGitHubWebhookDelivery, maximumGitHubWebhookBodyBytes } from '#github-webhook';
+
+const registryOnlyActionBumpDeploymentReviewDependencies: ActionBumpDeploymentReviewDependencies = {
+	embeddedActionMajorVersionOfDeployedWorker: 1,
+	holdPendingActionBumpDeploymentReview: async () => {
+		throw new Error('The registry webhook tests never hold an action-bump deployment review.');
+	},
+};
+
+function deliverToGitHubWebhookHandler(
+	request: Request,
+	webhookConfig: GitHubWebhookConfig,
+	fetcher: GitHubFetch = outbound => fetch(outbound),
+	actionBumpDeploymentReviewDependencies = registryOnlyActionBumpDeploymentReviewDependencies,
+): Promise<Response> {
+	return handleGitHubWebhookDelivery(request, webhookConfig, fetcher, actionBumpDeploymentReviewDependencies);
+}
 
 const webhookSecret = 'webhook-secret-value-for-tests';
 const installationToken = 'ghs_webhook_installation_token';
@@ -96,7 +113,7 @@ function countingFetcher(): { fetcher: GitHubFetch; requests: Request[] } {
 describe('GitHub webhook signature verification', () => {
 	test('It accepts the signature from the GitHub documentation example.', async () => {
 		const { fetcher, requests } = countingFetcher();
-		const response = await handleGitHubWebhookDelivery(
+		const response = await deliverToGitHubWebhookHandler(
 			delivery(
 				'Hello, World!',
 				'ping',
@@ -128,7 +145,7 @@ describe('GitHub webhook signature verification', () => {
 		];
 		for (const signature of signatures) {
 			const { fetcher, requests } = countingFetcher();
-			const response = await handleGitHubWebhookDelivery(
+			const response = await deliverToGitHubWebhookHandler(
 				delivery(body, 'deployment_protection_rule', signature),
 				config(),
 				fetcher,
@@ -143,7 +160,7 @@ describe('GitHub webhook signature verification', () => {
 		const compact = JSON.stringify(payload({ event: 'pull_request' }));
 		const spaced = JSON.stringify(payload({ event: 'pull_request' }), null, 2);
 		const { fetcher, requests } = countingFetcher();
-		const response = await handleGitHubWebhookDelivery(
+		const response = await deliverToGitHubWebhookHandler(
 			delivery(spaced, 'deployment_protection_rule', sign(compact)),
 			config(),
 			fetcher,
@@ -151,7 +168,7 @@ describe('GitHub webhook signature verification', () => {
 		expect(response.status).toBe(401);
 		expect(requests).toHaveLength(0);
 		const bytes = new TextEncoder().encode(spaced);
-		const accepted = await handleGitHubWebhookDelivery(delivery(bytes), config(), fetcher);
+		const accepted = await deliverToGitHubWebhookHandler(delivery(bytes), config(), fetcher);
 		expect(accepted.status).toBe(200);
 	});
 
@@ -159,7 +176,7 @@ describe('GitHub webhook signature verification', () => {
 		const oversized = 'x'.repeat(maximumGitHubWebhookBodyBytes + 1);
 		for (const signature of [sign(oversized), `sha256=${'0'.repeat(64)}`]) {
 			const { fetcher, requests } = countingFetcher();
-			const response = await handleGitHubWebhookDelivery(delivery(oversized, 'push', signature), config(), fetcher);
+			const response = await deliverToGitHubWebhookHandler(delivery(oversized, 'push', signature), config(), fetcher);
 			expect(response.status).toBe(413);
 			expect(await response.json()).toEqual({ error: 'The webhook body exceeds 1 MiB.' });
 			expect(requests).toHaveLength(0);
@@ -167,7 +184,7 @@ describe('GitHub webhook signature verification', () => {
 		const prefix = '{"zen":"';
 		const exact = `${prefix}${'x'.repeat(maximumGitHubWebhookBodyBytes - prefix.length - 2)}"}`;
 		expect(new TextEncoder().encode(exact).byteLength).toBe(maximumGitHubWebhookBodyBytes);
-		const response = await handleGitHubWebhookDelivery(delivery(exact, 'push'), config());
+		const response = await deliverToGitHubWebhookHandler(delivery(exact, 'push'), config());
 		expect(response.status).toBe(202);
 	});
 
@@ -189,7 +206,7 @@ describe('GitHub webhook signature verification', () => {
 			headers: { 'x-github-event': 'push', 'x-hub-signature-256': `sha256=${'0'.repeat(64)}` },
 			body: stream,
 		});
-		const response = await handleGitHubWebhookDelivery(request, config());
+		const response = await deliverToGitHubWebhookHandler(request, config());
 		expect(response.status).toBe(413);
 	});
 });
@@ -206,7 +223,7 @@ describe('GitHub webhook events', () => {
 		];
 		for (const [event, body, status, result] of cases) {
 			const { fetcher, requests } = countingFetcher();
-			const response = await handleGitHubWebhookDelivery(delivery(body, event), config(), fetcher);
+			const response = await deliverToGitHubWebhookHandler(delivery(body, event), config(), fetcher);
 			expect(response.status).toBe(status);
 			expect(await response.json()).toEqual(result);
 			expect(requests).toHaveLength(0);
@@ -218,14 +235,14 @@ describe('GitHub webhook events', () => {
 			headers: { 'x-hub-signature-256': sign(body) },
 			body,
 		});
-		expect((await handleGitHubWebhookDelivery(missingEvent, config(), fetcher)).status).toBe(202);
+		expect((await deliverToGitHubWebhookHandler(missingEvent, config(), fetcher)).status).toBe(202);
 		expect(requests).toHaveLength(0);
 	});
 
 	test('It refuses signed bodies that are not JSON objects.', async () => {
 		for (const body of ['not JSON', '[]', 'null', '"text"', new Uint8Array([0xff, 0xfe])]) {
 			const { fetcher, requests } = countingFetcher();
-			const response = await handleGitHubWebhookDelivery(delivery(body), config(), fetcher);
+			const response = await deliverToGitHubWebhookHandler(delivery(body), config(), fetcher);
 			expect(response.status).toBe(400);
 			expect(await response.json()).toEqual({ error: 'The webhook body is not a valid JSON object.' });
 			expect(requests).toHaveLength(0);
@@ -253,7 +270,7 @@ describe('GitHub webhook events', () => {
 			]
 		) {
 			const { fetcher, requests } = countingFetcher();
-			const response = await handleGitHubWebhookDelivery(
+			const response = await deliverToGitHubWebhookHandler(
 				delivery(JSON.stringify(payload(overrides))),
 				config(),
 				fetcher,
@@ -270,7 +287,7 @@ describe('GitHub webhook events', () => {
 describe('GitHub webhook deployment reviews', () => {
 	test('It approves a trusted master run through the parsed run callback.', async () => {
 		const { fetcher, requests } = countingFetcher();
-		const response = await handleGitHubWebhookDelivery(delivery(JSON.stringify(payload())), config(), fetcher);
+		const response = await deliverToGitHubWebhookHandler(delivery(JSON.stringify(payload())), config(), fetcher);
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({ status: 'reviewed', state: 'approved' });
 		expect(requests).toHaveLength(2);
@@ -327,7 +344,7 @@ describe('GitHub webhook deployment reviews', () => {
 		];
 		for (const [overrides, environmentName, comment] of cases) {
 			const { fetcher, requests } = countingFetcher();
-			const response = await handleGitHubWebhookDelivery(
+			const response = await deliverToGitHubWebhookHandler(
 				delivery(JSON.stringify(payload(overrides))),
 				config(),
 				fetcher,
@@ -347,7 +364,7 @@ describe('GitHub webhook deployment reviews', () => {
 		for (const field of ['environment', 'event', 'ref']) {
 			for (const value of [undefined, 42, '', 'contains\nnewline', 'x'.repeat(513)]) {
 				const { fetcher, requests } = countingFetcher();
-				const response = await handleGitHubWebhookDelivery(
+				const response = await deliverToGitHubWebhookHandler(
 					delivery(JSON.stringify(payload({ [field]: value }))),
 					config(),
 					fetcher,
@@ -369,7 +386,7 @@ describe('GitHub webhook deployment reviews', () => {
 		const expectedRef = `\\u{40}name\\u{3c}bad\\u{3e}\\u{60}${'x'.repeat(117)}…`;
 		for (const status of [204, 500]) {
 			const requests: Request[] = [];
-			const response = await handleGitHubWebhookDelivery(
+			const response = await deliverToGitHubWebhookHandler(
 				delivery(JSON.stringify(payload({ ref }))),
 				config(),
 				async request => {
@@ -391,7 +408,7 @@ describe('GitHub webhook deployment reviews', () => {
 			const deadline = new AbortController();
 			const timeout = spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
 			const requests: Request[] = [];
-			const response = await handleGitHubWebhookDelivery(
+			const response = await deliverToGitHubWebhookHandler(
 				delivery(JSON.stringify(payload())),
 				config(),
 				async request => {
@@ -446,7 +463,7 @@ describe('GitHub webhook deployment reviews', () => {
 		for (const [fetcher, expectedCalls] of fetchers) {
 			logs = [];
 			let calls = 0;
-			const response = await handleGitHubWebhookDelivery(
+			const response = await deliverToGitHubWebhookHandler(
 				delivery(JSON.stringify(payload())),
 				config(),
 				async request => {
@@ -469,6 +486,252 @@ describe('GitHub webhook deployment reviews', () => {
 	});
 });
 
+describe('GitHub webhook action-bump deployment reviews', () => {
+	const commitSHA = 'a'.repeat(40);
+	const contentsURL =
+		`https://api.github.com/repos/kjanat/actionlint-registry/contents/.github/action-major-version?ref=${commitSHA}`;
+
+	function actionBumpPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+		return payload({ environment: 'action-bump', ...overrides });
+	}
+
+	async function grantForRequestedPermissions(tokenRequest: Request): Promise<Record<string, unknown>> {
+		const body: unknown = await tokenRequest.clone().json();
+		const requestedPermissions = body !== null && typeof body === 'object' && 'permissions' in body
+				&& body.permissions !== null && typeof body.permissions === 'object'
+			? Object.fromEntries(Object.entries(body.permissions))
+			: {};
+		return { ...grant(), permissions: { ...requestedPermissions, metadata: 'read' } };
+	}
+
+	function actionBumpFetcher(
+		contents: () => Response | Promise<Response>,
+	): { fetcher: GitHubFetch; requests: Request[] } {
+		const requests: Request[] = [];
+		return {
+			requests,
+			fetcher: async request => {
+				requests.push(request);
+				if (request.url === 'https://api.github.com/app/installations/1234/access_tokens') {
+					return Response.json(await grantForRequestedPermissions(request), { status: 201 });
+				}
+				if (request.url === contentsURL) return contents();
+				return new Response(null, { status: 204 });
+			},
+		};
+	}
+
+	function recordingActionBumpDeploymentReviewDependencies(
+		embeddedActionMajorVersionOfDeployedWorker: number,
+	): { dependencies: ActionBumpDeploymentReviewDependencies; holds: PendingActionBumpDeploymentReviewHold[] } {
+		const holds: PendingActionBumpDeploymentReviewHold[] = [];
+		return {
+			holds,
+			dependencies: {
+				embeddedActionMajorVersionOfDeployedWorker,
+				holdPendingActionBumpDeploymentReview: async hold => {
+					holds.push(hold);
+				},
+			},
+		};
+	}
+
+	async function callbackBody(requests: Request[]): Promise<unknown> {
+		const callback = requests.find(request => request.url.endsWith('/deployment_protection_rule'));
+		return callback?.json();
+	}
+
+	const approvalCases: Array<[number, string, number]> = [
+		[1, '1\n', 1],
+		[2, '1\n', 1],
+		[3, '2', 2],
+	];
+	for (
+		const [embeddedActionMajorVersionOfDeployedWorker, fileContents, requiredActionMajorVersionOfRun] of approvalCases
+	) {
+		test(`It approves an action-bump run needing v${requiredActionMajorVersionOfRun} when the deployed worker serves v${embeddedActionMajorVersionOfDeployedWorker}.`, async () => {
+			const { fetcher, requests } = actionBumpFetcher(() => new Response(fileContents));
+			const { dependencies, holds } = recordingActionBumpDeploymentReviewDependencies(
+				embeddedActionMajorVersionOfDeployedWorker,
+			);
+			const response = await deliverToGitHubWebhookHandler(
+				delivery(JSON.stringify(actionBumpPayload())),
+				config(),
+				fetcher,
+				dependencies,
+			);
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual({ status: 'reviewed', state: 'approved' });
+			expect(requests.map(request => request.url)).toEqual([
+				'https://api.github.com/app/installations/1234/access_tokens',
+				contentsURL,
+				'https://api.github.com/app/installations/1234/access_tokens',
+				'https://api.github.com/repos/kjanat/actionlint-registry/actions/runs/5678/deployment_protection_rule',
+			]);
+			expect(await requests[0]?.json()).toEqual({ repository_ids: [1424600475], permissions: { contents: 'read' } });
+			expect(await requests[2]?.json()).toEqual({
+				repository_ids: [1424600475],
+				permissions: { deployments: 'write' },
+			});
+			expect(await callbackBody(requests)).toEqual({
+				environment_name: 'action-bump',
+				state: 'approved',
+				comment: `The registry bot approved action major version ${requiredActionMajorVersionOfRun}. `
+					+ `The deployed registry worker serves action major version ${embeddedActionMajorVersionOfDeployedWorker}.`,
+			});
+			expect(holds).toEqual([]);
+		});
+	}
+
+	test('It holds an action-bump run needing a newer action major version than the deployed worker serves.', async () => {
+		const { fetcher, requests } = actionBumpFetcher(() => new Response('2\n'));
+		const { dependencies, holds } = recordingActionBumpDeploymentReviewDependencies(1);
+		const before = Math.floor(Date.now() / 1000);
+		const response = await deliverToGitHubWebhookHandler(
+			delivery(JSON.stringify(actionBumpPayload())),
+			config(),
+			fetcher,
+			dependencies,
+		);
+		const after = Math.floor(Date.now() / 1000);
+		expect(response.status).toBe(202);
+		expect(await response.json()).toEqual({ status: 'held' });
+		expect(requests.map(request => request.url)).toEqual([
+			'https://api.github.com/app/installations/1234/access_tokens',
+			contentsURL,
+		]);
+		expect(holds).toHaveLength(1);
+		expect(holds[0]?.workflowRunID).toBe('5678');
+		expect(holds[0]?.requiredActionMajorVersionOfRun).toBe(2);
+		expect(holds[0]?.holdDeadlineEpochSeconds).toBeGreaterThanOrEqual(before + 1800);
+		expect(holds[0]?.holdDeadlineEpochSeconds).toBeLessThanOrEqual(after + 1800);
+		expect(logs).toEqual([
+			JSON.stringify({
+				event: 'action-bump-deployment-review-held',
+				run: '5678',
+				requiredActionMajorVersionOfRun: 2,
+				embeddedActionMajorVersionOfDeployedWorker: 1,
+			}),
+		]);
+	});
+
+	test('It rejects an action-bump run whose commit has a missing or invalid action major version file.', async () => {
+		const invalidFiles: Array<() => Response> = [
+			() => Response.json({ message: 'Not Found' }, { status: 404 }),
+			() => new Response('v2\n'),
+			() => new Response('0\n'),
+			() => new Response(''),
+		];
+		for (const contents of invalidFiles) {
+			const { fetcher, requests } = actionBumpFetcher(contents);
+			const { dependencies, holds } = recordingActionBumpDeploymentReviewDependencies(1);
+			const response = await deliverToGitHubWebhookHandler(
+				delivery(JSON.stringify(actionBumpPayload())),
+				config(),
+				fetcher,
+				dependencies,
+			);
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual({ status: 'reviewed', state: 'rejected' });
+			expect(await callbackBody(requests)).toEqual({
+				environment_name: 'action-bump',
+				state: 'rejected',
+				comment: `The commit ${commitSHA} has no valid .github/action-major-version. Received ref: master.`,
+			});
+			expect(holds).toEqual([]);
+		}
+	});
+
+	test('It rejects an action-bump run when the action major version file cannot be read.', async () => {
+		const { fetcher, requests } = actionBumpFetcher(() => Response.json({ message: 'upstream' }, { status: 500 }));
+		const { dependencies, holds } = recordingActionBumpDeploymentReviewDependencies(1);
+		const response = await deliverToGitHubWebhookHandler(
+			delivery(JSON.stringify(actionBumpPayload())),
+			config(),
+			fetcher,
+			dependencies,
+		);
+		expect(response.status).toBe(200);
+		expect(await callbackBody(requests)).toEqual({
+			environment_name: 'action-bump',
+			state: 'rejected',
+			comment: `The registry bot could not read .github/action-major-version at ${commitSHA}. Received ref: master.`,
+		});
+		expect(holds).toEqual([]);
+		expect(logs[0]).toBe(JSON.stringify({
+			event: 'action-bump-version-lookup-failed',
+			run: '5678',
+			failure: { code: 'http-error', stage: 'action-major-version-file-lookup', status: 500 },
+		}));
+	});
+
+	test('It rejects an action-bump run with a missing or malformed sha before reading the version file.', async () => {
+		for (const sha of [undefined, '', 'A'.repeat(40), 'a'.repeat(39), 42]) {
+			const { fetcher, requests } = actionBumpFetcher(() => new Response('1\n'));
+			const response = await deliverToGitHubWebhookHandler(
+				delivery(JSON.stringify(actionBumpPayload({ sha }))),
+				config(),
+				fetcher,
+				recordingActionBumpDeploymentReviewDependencies(1).dependencies,
+			);
+			expect(response.status).toBe(200);
+			expect(requests.some(request => request.url.includes('/contents/'))).toBe(false);
+			expect(await callbackBody(requests)).toEqual({
+				environment_name: 'action-bump',
+				state: 'rejected',
+				comment: 'The deployment request has a missing or invalid sha. Received ref: master.',
+			});
+		}
+	});
+
+	test('It rejects an action-bump run when the hold cannot be stored.', async () => {
+		const { fetcher, requests } = actionBumpFetcher(() => new Response('2\n'));
+		const response = await deliverToGitHubWebhookHandler(
+			delivery(JSON.stringify(actionBumpPayload())),
+			config(),
+			fetcher,
+			{
+				embeddedActionMajorVersionOfDeployedWorker: 1,
+				holdPendingActionBumpDeploymentReview: async () => {
+					throw new Error('The Durable Object is unavailable.');
+				},
+			},
+		);
+		expect(response.status).toBe(200);
+		expect(await callbackBody(requests)).toEqual({
+			environment_name: 'action-bump',
+			state: 'rejected',
+			comment:
+				'The registry bot could not hold this run until a registry worker with action major version 2 deploys. Received ref: master.',
+		});
+	});
+
+	test('It rejects action-bump runs outside push on master without reading the version file.', async () => {
+		const cases: Array<[Record<string, unknown>, string]> = [
+			[{ event: 'workflow_dispatch' }, 'The action-bump environment accepts push runs only.'],
+			[{ event: 'schedule' }, 'The action-bump environment accepts push runs only.'],
+			[{ ref: 'refs/heads/master' }, 'The action-bump environment accepts runs on master only.'],
+			[{ ref: 'feature' }, 'The action-bump environment accepts runs on master only.'],
+		];
+		for (const [overrides, comment] of cases) {
+			const { fetcher, requests } = actionBumpFetcher(() => new Response('1\n'));
+			const response = await deliverToGitHubWebhookHandler(
+				delivery(JSON.stringify(actionBumpPayload(overrides))),
+				config(),
+				fetcher,
+				recordingActionBumpDeploymentReviewDependencies(1).dependencies,
+			);
+			expect(response.status).toBe(200);
+			expect(requests.some(request => request.url.includes('/contents/'))).toBe(false);
+			expect(await callbackBody(requests)).toEqual({
+				environment_name: 'action-bump',
+				state: 'rejected',
+				comment: `${comment} Received ref: ${overrides.ref ?? 'master'}.`,
+			});
+		}
+	});
+});
+
 describe('GitHub webhook configuration', () => {
 	test('It returns 503 for missing or malformed configuration before reading the delivery.', async () => {
 		for (
@@ -481,7 +744,7 @@ describe('GitHub webhook configuration', () => {
 			]
 		) {
 			const { fetcher, requests } = countingFetcher();
-			const response = await handleGitHubWebhookDelivery(
+			const response = await deliverToGitHubWebhookHandler(
 				delivery(JSON.stringify(payload())),
 				config(overrides),
 				fetcher,
@@ -494,7 +757,7 @@ describe('GitHub webhook configuration', () => {
 			const { fetcher, requests } = countingFetcher();
 			const unconfigured = config();
 			Reflect.deleteProperty(unconfigured, missing);
-			const response = await handleGitHubWebhookDelivery(delivery(JSON.stringify(payload())), unconfigured, fetcher);
+			const response = await deliverToGitHubWebhookHandler(delivery(JSON.stringify(payload())), unconfigured, fetcher);
 			expect(response.status).toBe(503);
 			expect(requests).toHaveLength(0);
 		}
@@ -502,7 +765,7 @@ describe('GitHub webhook configuration', () => {
 
 	test('It returns 503 when the private key cannot sign and keeps the key out of the response.', async () => {
 		const { fetcher, requests } = countingFetcher();
-		const response = await handleGitHubWebhookDelivery(
+		const response = await deliverToGitHubWebhookHandler(
 			delivery(JSON.stringify(payload())),
 			config({ GITHUB_APP_PRIVATE_KEY: 'secret private key material' }),
 			fetcher,

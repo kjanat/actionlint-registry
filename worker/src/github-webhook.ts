@@ -1,13 +1,23 @@
+import type { PendingActionBumpDeploymentReviewHold } from '#action-bump-deployment-review';
 import {
+	actionBumpDeploymentReviewHoldDurationSeconds,
+	decideActionBumpDeploymentReviewForDeployedWorker,
+} from '#action-bump-deployment-review';
+import { actionMajorVersionFilePath, parseActionMajorVersionFileContents } from '#action-major-version';
+import type { DeploymentProtectionRuleRequest, DeploymentProtectionRuleVerdict } from '#deployment-protection-rule';
+import {
+	actionBumpDeploymentEnvironment,
 	decideDeploymentProtectionRuleVerdict,
 	describeDeploymentRef,
 	parseDeploymentProtectionRuleRequest,
 	registryDeploymentEnvironment,
 } from '#deployment-protection-rule';
-import type { GitHubAppConfig, GitHubFetch } from '#github-app';
+import type { ActionMajorVersionFileAtCommit, GitHubAppConfig, GitHubFetch } from '#github-app';
 import {
+	ActionMajorVersionFileAtCommitLookupFailure,
 	DeploymentProtectionRuleReviewFailure,
 	isGitHubAppConfigurationWellFormed,
+	readActionMajorVersionFileAtCommit,
 	submitDeploymentProtectionRuleReview,
 } from '#github-app';
 import { errorResponse, json } from '#http';
@@ -82,10 +92,80 @@ function parseGitHubWebhookPayload(body: Uint8Array<ArrayBuffer>): Record<string
 	return Object.fromEntries(Object.entries(payload));
 }
 
+export interface ActionBumpDeploymentReviewDependencies {
+	embeddedActionMajorVersionOfDeployedWorker: number;
+	holdPendingActionBumpDeploymentReview(hold: PendingActionBumpDeploymentReviewHold): Promise<void>;
+}
+
+type ActionBumpDeploymentReviewOnWebhookDelivery =
+	| DeploymentProtectionRuleVerdict
+	| { state: 'held'; requiredActionMajorVersionOfRun: number };
+
+async function decideActionBumpDeploymentReviewOnWebhookDelivery(
+	request: DeploymentProtectionRuleRequest,
+	config: GitHubAppConfig,
+	fetcher: GitHubFetch,
+	signal: AbortSignal,
+	dependencies: ActionBumpDeploymentReviewDependencies,
+): Promise<ActionBumpDeploymentReviewOnWebhookDelivery> {
+	if (request.commitSHA === undefined) {
+		return { state: 'rejected', comment: 'The deployment request has a missing or invalid sha.' };
+	}
+	let actionMajorVersionFile: ActionMajorVersionFileAtCommit;
+	try {
+		actionMajorVersionFile = await readActionMajorVersionFileAtCommit(config, request.commitSHA, fetcher, signal);
+	} catch (error) {
+		console.error(JSON.stringify({
+			event: 'action-bump-version-lookup-failed',
+			run: request.workflowRunID,
+			failure: error instanceof ActionMajorVersionFileAtCommitLookupFailure ? error.details : { code: 'unexpected' },
+		}));
+		return {
+			state: 'rejected',
+			comment: `The registry bot could not read ${actionMajorVersionFilePath} at ${request.commitSHA}.`,
+		};
+	}
+	const requiredActionMajorVersionOfRun = actionMajorVersionFile.kind === 'present'
+		? parseActionMajorVersionFileContents(actionMajorVersionFile.fileContents)
+		: undefined;
+	if (requiredActionMajorVersionOfRun === undefined) {
+		return {
+			state: 'rejected',
+			comment: `The commit ${request.commitSHA} has no valid ${actionMajorVersionFilePath}.`,
+		};
+	}
+	const nowEpochSeconds = Math.floor(Date.now() / 1000);
+	const holdDeadlineEpochSeconds = nowEpochSeconds + actionBumpDeploymentReviewHoldDurationSeconds;
+	const decision = decideActionBumpDeploymentReviewForDeployedWorker({
+		requiredActionMajorVersionOfRun,
+		embeddedActionMajorVersionOfDeployedWorker: dependencies.embeddedActionMajorVersionOfDeployedWorker,
+		nowEpochSeconds,
+		holdDeadlineEpochSeconds,
+	});
+	if (decision.kind === 'approve') return { state: 'approved', comment: decision.comment };
+	if (decision.kind === 'reject') return { state: 'rejected', comment: decision.comment };
+	try {
+		await dependencies.holdPendingActionBumpDeploymentReview({
+			workflowRunID: request.workflowRunID,
+			requiredActionMajorVersionOfRun,
+			holdDeadlineEpochSeconds,
+		});
+	} catch {
+		console.error(JSON.stringify({ event: 'action-bump-deployment-review-hold-failed', run: request.workflowRunID }));
+		return {
+			state: 'rejected',
+			comment:
+				`The registry bot could not hold this run until a registry worker with action major version ${requiredActionMajorVersionOfRun} deploys.`,
+		};
+	}
+	return { state: 'held', requiredActionMajorVersionOfRun };
+}
+
 export async function handleGitHubWebhookDelivery(
 	request: Request,
 	config: GitHubWebhookConfig,
-	fetcher: GitHubFetch = outbound => fetch(outbound),
+	fetcher: GitHubFetch,
+	actionBumpDeploymentReviewDependencies: ActionBumpDeploymentReviewDependencies,
 ): Promise<Response> {
 	const deliveryDeadline = AbortSignal.timeout(8000);
 	try {
@@ -110,7 +190,27 @@ export async function handleGitHubWebhookDelivery(
 		const payload = parseGitHubWebhookPayload(body);
 		if (payload.action !== 'requested') return json({ status: 'ignored' }, 202);
 		const deploymentProtectionRuleRequest = parseDeploymentProtectionRuleRequest(payload, config);
-		const verdict = decideDeploymentProtectionRuleVerdict(deploymentProtectionRuleRequest);
+		const policyVerdict = decideDeploymentProtectionRuleVerdict(deploymentProtectionRuleRequest);
+		const verdict = policyVerdict.state === 'approved'
+				&& deploymentProtectionRuleRequest.environmentName === actionBumpDeploymentEnvironment
+			? await decideActionBumpDeploymentReviewOnWebhookDelivery(
+				deploymentProtectionRuleRequest,
+				config,
+				fetcher,
+				deliveryDeadline,
+				actionBumpDeploymentReviewDependencies,
+			)
+			: policyVerdict;
+		if (verdict.state === 'held') {
+			console.info(JSON.stringify({
+				event: 'action-bump-deployment-review-held',
+				run: deploymentProtectionRuleRequest.workflowRunID,
+				requiredActionMajorVersionOfRun: verdict.requiredActionMajorVersionOfRun,
+				embeddedActionMajorVersionOfDeployedWorker:
+					actionBumpDeploymentReviewDependencies.embeddedActionMajorVersionOfDeployedWorker,
+			}));
+			return json({ status: 'held' }, 202);
+		}
 		const receivedRef = describeDeploymentRef(deploymentProtectionRuleRequest.gitRef);
 		try {
 			await submitDeploymentProtectionRuleReview(

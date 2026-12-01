@@ -1,7 +1,16 @@
 import { DurableObject } from 'cloudflare:workers';
+import type { PendingActionBumpDeploymentReviewHold } from '#action-bump-deployment-review';
+import {
+	actionBumpDeploymentReviewHoldsDurableObjectName,
+	actionBumpDeploymentReviewRecheckIntervalSeconds,
+	PendingActionBumpDeploymentReviewHoldStore,
+	recheckPendingActionBumpDeploymentReviewHolds,
+} from '#action-bump-deployment-review';
 import type { Policy } from '#auth';
 import { bearer, consumer, publisher, verify } from '#auth';
-import { dispatchAdmission } from '#github-app';
+import { actionBumpDeploymentEnvironment } from '#deployment-protection-rule';
+import { embeddedActionMajorVersionOfDeployedWorker } from '#embedded-action-major-version-of-deployed-worker';
+import { dispatchAdmission, submitDeploymentProtectionRuleReview } from '#github-app';
 import type { GitHubWebhookConfig } from '#github-webhook';
 import { handleGitHubWebhookDelivery } from '#github-webhook';
 import { errorResponse, githubWebhookPath, json, preflight } from '#http';
@@ -12,6 +21,23 @@ import { InboxStore } from '#store';
 
 interface Env extends Policy, GitHubWebhookConfig {
 	INBOX: DurableObjectNamespace<PublicationInbox>;
+	ACTION_BUMP_DEPLOYMENT_REVIEW_HOLDS: DurableObjectNamespace<ActionBumpDeploymentReviewHolds>;
+}
+
+function durableObjectDatabase(ctx: DurableObjectState): Database {
+	return {
+		query: (sql, ...bindings) => ctx.storage.sql.exec(sql, ...bindings).toArray(),
+		transaction: (run) => ctx.storage.transactionSync(run),
+	};
+}
+
+async function scheduleAlarmUnlessAnEarlierAlarmIsPending(ctx: DurableObjectState, timestamp: number): Promise<void> {
+	await ctx.blockConcurrencyWhile(async () => {
+		const current = await ctx.storage.getAlarm();
+		if (current === null || timestamp < current) {
+			await ctx.storage.setAlarm(timestamp);
+		}
+	});
 }
 
 export class PublicationInbox extends DurableObject<Env> {
@@ -19,21 +45,13 @@ export class PublicationInbox extends DurableObject<Env> {
 	private readonly outbox: DispatchOutbox;
 	constructor(ctx: DurableObjectState, env: Env) {
 		super(ctx, env);
-		const database: Database = {
-			query: (sql, ...bindings) => ctx.storage.sql.exec(sql, ...bindings).toArray(),
-			transaction: (run) => ctx.storage.transactionSync(run),
-		};
+		const database = durableObjectDatabase(ctx);
 		this.store = new InboxStore(database);
 		this.outbox = new DispatchOutbox(database);
 	}
 
 	private async scheduleAlarm(timestamp: number): Promise<void> {
-		await this.ctx.blockConcurrencyWhile(async () => {
-			const current = await this.ctx.storage.getAlarm();
-			if (current === null || timestamp < current) {
-				await this.ctx.storage.setAlarm(timestamp);
-			}
-		});
+		await scheduleAlarmUnlessAnEarlierAlarmIsPending(this.ctx, timestamp);
 	}
 
 	override async alarm(): Promise<void> {
@@ -131,12 +149,49 @@ export class PublicationInbox extends DurableObject<Env> {
 	}
 }
 
+export class ActionBumpDeploymentReviewHolds extends DurableObject<Env> {
+	private readonly pendingActionBumpDeploymentReviewHoldStore: PendingActionBumpDeploymentReviewHoldStore;
+	constructor(ctx: DurableObjectState, env: Env) {
+		super(ctx, env);
+		this.pendingActionBumpDeploymentReviewHoldStore = new PendingActionBumpDeploymentReviewHoldStore(
+			durableObjectDatabase(ctx),
+		);
+	}
+
+	async holdPendingActionBumpDeploymentReview(hold: PendingActionBumpDeploymentReviewHold): Promise<void> {
+		await scheduleAlarmUnlessAnEarlierAlarmIsPending(
+			this.ctx,
+			Date.now() + actionBumpDeploymentReviewRecheckIntervalSeconds * 1000,
+		);
+		this.pendingActionBumpDeploymentReviewHoldStore.holdUnlessAlreadyHeld(hold);
+	}
+
+	override async alarm(): Promise<void> {
+		await recheckPendingActionBumpDeploymentReviewHolds({
+			holdStore: this.pendingActionBumpDeploymentReviewHoldStore,
+			embeddedActionMajorVersionOfDeployedWorker,
+			nowEpochSeconds: Math.floor(Date.now() / 1000),
+			scheduleNextRecheckAlarm: (timestamp) => scheduleAlarmUnlessAnEarlierAlarmIsPending(this.ctx, timestamp),
+			submitActionBumpDeploymentReview: (submission) =>
+				submitDeploymentProtectionRuleReview(this.env, {
+					...submission,
+					environmentName: actionBumpDeploymentEnvironment,
+				}),
+		});
+	}
+}
+
 export default {
 	async fetch(request: Request, env: Env): Promise<Response> {
 		const rejected = preflight(request, env);
 		if (rejected) return rejected;
 		if (new URL(request.url).pathname === githubWebhookPath) {
-			return handleGitHubWebhookDelivery(request, env);
+			return handleGitHubWebhookDelivery(request, env, outbound => fetch(outbound), {
+				embeddedActionMajorVersionOfDeployedWorker,
+				holdPendingActionBumpDeploymentReview: (hold) =>
+					env.ACTION_BUMP_DEPLOYMENT_REVIEW_HOLDS.getByName(actionBumpDeploymentReviewHoldsDurableObjectName)
+						.holdPendingActionBumpDeploymentReview(hold),
+			});
 		}
 		return env.INBOX.getByName('publication-inbox-v1').fetch(request);
 	},
