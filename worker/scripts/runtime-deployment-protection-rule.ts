@@ -3,6 +3,7 @@ import { createHmac, generateKeyPairSync } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Miniflare, Response } from 'miniflare';
 import type { Request as RuntimeRequest } from 'miniflare';
+import { wasmModules } from './runtime-wasm-modules.ts';
 
 const bundle = await readFile('.dry-run/index.js', 'utf8');
 const origin = 'https://registry.actionlint.kjanat.dev';
@@ -24,7 +25,7 @@ const runtime = new Miniflare({
 			compatibilityDate: '2026-10-18',
 			manifest: {
 				mainModule: 'index.js',
-				modules: { 'index.js': { type: 'esm', contents: bundle } },
+				modules: { 'index.js': { type: 'esm', contents: bundle }, ...wasmModules },
 			},
 			env: {
 				REGISTRY_ORIGIN: { type: 'text', value: origin },

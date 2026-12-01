@@ -6,7 +6,7 @@ inputs:
     description: Specify the public repository authorizing this source, using owner/repository.
     default: ${{ github.repository }}
   tag:
-    description: Specify the exact tag. It must match the tag in the OIDC token.
+    description: Specify the exact release tag. The workflow must run on that tag or the repository default branch.
     default: ${{ github.ref_name }}
   asset:
     description: Specify the exact WASM or process manifest filename attached to the release.

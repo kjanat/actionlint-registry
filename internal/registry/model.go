@@ -125,15 +125,16 @@ type Receipt struct {
 	AuthorizedAt  time.Time         `json:"authorized_at"`
 }
 type PublisherIdentity struct {
-	Issuer       string `json:"issuer"`
-	Subject      string `json:"subject"`
-	RepositoryID string `json:"repository_id"`
-	OwnerID      string `json:"owner_id"`
-	Repository   string `json:"repository"`
-	Ref          string `json:"ref"`
-	Commit       string `json:"commit"`
-	Workflow     string `json:"workflow"`
-	RunID        string `json:"run_id"`
+	Issuer        string `json:"issuer"`
+	Subject       string `json:"subject"`
+	RepositoryID  string `json:"repository_id"`
+	OwnerID       string `json:"owner_id"`
+	Repository    string `json:"repository"`
+	Ref           string `json:"ref"`
+	DefaultBranch string `json:"default_branch,omitempty"`
+	Commit        string `json:"commit"`
+	Workflow      string `json:"workflow"`
+	RunID         string `json:"run_id"`
 }
 
 func issuer(provider string) string {
@@ -153,8 +154,15 @@ func (r Receipt) Validate() error {
 	if r.SchemaVersion != 1 || !uuidPattern.MatchString(r.ID) || r.AuthorizedAt.IsZero() || r.AuthorizedAt.After(time.Now().Add(time.Minute)) {
 		return errors.New("invalid publication receipt")
 	}
-	if i.Issuer != issuer(r.Submission.Provider) || i.Subject == "" || len(i.Subject) > 2048 || !numericIDPattern.MatchString(i.RepositoryID) || !numericIDPattern.MatchString(i.OwnerID) || !strings.EqualFold(i.Repository, r.Submission.Repository) || i.Ref != "refs/tags/"+r.Submission.Tag || !commitPattern.MatchString(i.Commit) || i.Workflow == "" || len(i.Workflow) > 2048 || !runIDPattern.MatchString(i.RunID) {
+	if i.Issuer != issuer(r.Submission.Provider) || i.Subject == "" || len(i.Subject) > 2048 || !numericIDPattern.MatchString(i.RepositoryID) || !numericIDPattern.MatchString(i.OwnerID) || !strings.EqualFold(i.Repository, r.Submission.Repository) || !commitPattern.MatchString(i.Commit) || i.Workflow == "" || len(i.Workflow) > 2048 || !runIDPattern.MatchString(i.RunID) {
 		return errors.New("receipt identity does not authorize submitted tag")
+	}
+	if i.DefaultBranch == "" {
+		if i.Ref != "refs/tags/"+r.Submission.Tag {
+			return errors.New("receipt identity does not authorize submitted tag")
+		}
+	} else if r.Submission.Provider != "github" || len(i.DefaultBranch) > 512 || strings.TrimSpace(i.DefaultBranch) != i.DefaultBranch || strings.ContainsAny(i.DefaultBranch, "\x00\r\n") || i.Ref != "refs/heads/"+i.DefaultBranch || !strings.HasPrefix(strings.ToLower(i.Workflow), strings.ToLower(i.Repository)+"/.github/workflows/") || !strings.HasSuffix(i.Workflow, "@"+i.Ref) {
+		return errors.New("receipt identity does not authorize publisher default branch")
 	}
 	if _, err := strconv.ParseInt(i.RepositoryID, 10, 64); err != nil {
 		return errors.New("repository ID exceeds supported range")
@@ -332,7 +340,7 @@ func (i *Index) Add(e Entry) error {
 	if err := e.Receipt.Validate(); err != nil {
 		return err
 	}
-	if e.Receipt.Submission != e.Submission || strconv.FormatInt(e.RepositoryID, 10) != e.Receipt.Identity.RepositoryID || strconv.FormatInt(e.OwnerID, 10) != e.Receipt.Identity.OwnerID || e.Commit != e.Receipt.Identity.Commit {
+	if e.Receipt.Submission != e.Submission || strconv.FormatInt(e.RepositoryID, 10) != e.Receipt.Identity.RepositoryID || strconv.FormatInt(e.OwnerID, 10) != e.Receipt.Identity.OwnerID || (e.Receipt.Identity.DefaultBranch == "" && e.Commit != e.Receipt.Identity.Commit) {
 		return errors.New("entry disagrees with publication identity")
 	}
 	if e.RepositoryID <= 0 || !commitPattern.MatchString(e.Commit) || e.URL != releaseURL(e.Submission, e.RepositoryID) || e.PublishedAt.IsZero() || e.AcceptedAt.IsZero() {

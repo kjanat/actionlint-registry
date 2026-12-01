@@ -10,12 +10,13 @@ do not install the App. Their CI jobs authorize submissions through OIDC.
 
 The App requires the following repository permissions:
 
-| Permission  | Access         | Purpose                                                                                    |
-| ----------- | -------------- | ------------------------------------------------------------------------------------------ |
-| Actions     | Read and write | Start the registry validation workflow. GitHub requires read access for a protection rule. |
-| Contents    | Read and write | Commit and push accepted version records.                                                  |
-| Deployments | Read and write | Approve or reject runs that deploy to the `registry` environment.                          |
-| Metadata    | Read-only      | Identify the repository. GitHub includes this permission automatically.                    |
+| Permission   | Access         | Purpose                                                                                    |
+| ------------ | -------------- | ------------------------------------------------------------------------------------------ |
+| Actions      | Read and write | Start the registry validation workflow. GitHub requires read access for a protection rule. |
+| Attestations | Read and write | Store the provenance attestation of each Pages snapshot.                                   |
+| Contents     | Read and write | Commit and push accepted version records.                                                  |
+| Deployments  | Read and write | Approve or reject runs that deploy to the `registry` environment.                          |
+| Metadata     | Read-only      | Identify the repository. GitHub includes this permission automatically.                    |
 
 The App does not need organization or account permissions. The App subscribes to
 the Deployment protection rule event. Its webhook URL is
@@ -24,11 +25,16 @@ equals the `GITHUB_WEBHOOK_SECRET` Worker secret. OAuth user authorization and
 device authorization are disabled. Install the App on the registry repository only.
 
 The Worker requests an installation token with Actions write permission to start
-admission. It requests a separate token with Deployments write permission to review
-a deployment. The publication job requests a token with Contents write permission.
-All three tokens are restricted to the registry repository. The App's private keys
+admission and a separate token with Deployments write permission to review a
+deployment. The publication job requests a token with Contents write permission.
+The Pages snapshot job requests a token with Attestations write permission.
+All four tokens are restricted to the registry repository. The App's private keys
 can request any of these permissions, so keep them out of jobs that execute
 publisher plugins.
+
+ghcr.io refused an installation token of the App for a push to
+`ghcr.io/kjanat/actionlint-registry` in run 46336530393. The Pages snapshot job
+pushes the image with its job token.
 
 ## Configure the deployment
 

@@ -138,7 +138,7 @@ export class InboxStore {
 				throw new HttpError(429, 'The publisher hourly quota has been exceeded.');
 			}
 			const previous = this.db.query(
-				'SELECT id, status, body_hash, lease_owner FROM submissions WHERE version_key = ?',
+				'SELECT id, status, body_hash, lease_owner, receipt FROM submissions WHERE version_key = ?',
 				version,
 			)[0] ?? this.legacyOCI(s, auth.identity);
 			if (previous !== undefined) {
@@ -149,7 +149,14 @@ export class InboxStore {
 						'This version is already bound to different submission bytes.',
 					);
 				}
-				if (prior.status === 'failed') {
+				const previousReceipt = object(JSON.parse(text(prior.receipt, 32 << 10)));
+				const previousIdentity = object(previousReceipt.identity);
+				const refreshedDefaultBranch = typeof previousIdentity.default_branch === 'string'
+					&& auth.identity.default_branch !== undefined
+					&& previousIdentity.default_branch !== auth.identity.default_branch;
+				const obsoleteBranchRejection = prior.status === 'rejected'
+					&& refreshedDefaultBranch;
+				if (prior.status === 'failed' || obsoleteBranchRejection) {
 					this.checkPendingQuota(publisher);
 					this.db.query(
 						'INSERT INTO submission_recoveries (submission_id,recovered_at,publisher_identity,previous_lease_owner) VALUES (?,?,?,?)',
@@ -162,6 +169,20 @@ export class InboxStore {
 						"UPDATE submissions SET status='pending',attempts=0,lease_id=NULL,lease_owner=NULL,lease_until=NULL,detail=NULL WHERE id=?",
 						text(prior.id),
 					);
+					if (refreshedDefaultBranch) {
+						const refreshedReceipt: Receipt = {
+							schema_version: 1,
+							id: text(prior.id),
+							submission: s,
+							identity: auth.identity,
+							authorized_at: new Date(now * 1000).toISOString(),
+						};
+						this.db.query(
+							'UPDATE submissions SET receipt=? WHERE id=?',
+							JSON.stringify(refreshedReceipt),
+							text(prior.id),
+						);
+					}
 					this.db.query(
 						'INSERT INTO dispatch_outbox (submission_id,next_attempt,expires) VALUES (?,?,?) ON CONFLICT(submission_id) DO UPDATE SET next_attempt=excluded.next_attempt,attempts=0,expires=excluded.expires',
 						text(prior.id),

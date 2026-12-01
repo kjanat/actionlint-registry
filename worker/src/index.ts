@@ -66,7 +66,7 @@ export class PublicationInbox extends DurableObject<Env> {
 			}
 			if (url.pathname === '/v1/submissions') {
 				const parsed = submission(await body(request));
-				const auth = publisher(
+				const auth = await publisher(
 					await verify(bearer(request), this.env.REGISTRY_ORIGIN),
 					parsed,
 				);

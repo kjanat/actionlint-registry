@@ -262,7 +262,7 @@ func TestOCIForgeTagIdentityWithoutRelease(t *testing.T) {
 			transport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				switch r.URL.Path {
 				case "/repos/publisher/plugin":
-					return response(r, `{"id":10,"full_name":"publisher/plugin","private":false,"owner":{"id":5}}`), nil
+					return response(r, `{"id":10,"full_name":"publisher/plugin","private":false,"default_branch":"release/current","owner":{"id":5}}`), nil
 				case "/repos/publisher/plugin/git/ref/tags/v1.0.0":
 					return response(r, `{"ref":"refs/tags/v1.0.0","object":{"type":"commit","sha":"`+commit+`"}}`), nil
 				case "/repos/publisher/plugin/commits/refs/tags/v1.0.0":
@@ -291,6 +291,9 @@ func TestOCIForgeTagIdentityWithoutRelease(t *testing.T) {
 			}
 			if resolved.Entry.Commit != commit || resolved.Entry.RepositoryID != 10 || resolved.Entry.OwnerID != 5 || resolved.Entry.ReleaseID != 0 || resolved.Entry.AssetID != 0 || resolved.Entry.UpstreamImmutable || resolved.Entry.URL != distribution.Reference() {
 				t.Fatal("bad OCI forge identity", resolved.Entry)
+			}
+			if forge == "github" && resolved.DefaultBranch != "release/current" {
+				t.Fatal("OCI resolution lost authoritative default branch")
 			}
 			receipt := sampleReceipt()
 			receipt.Submission = submission
@@ -674,6 +677,31 @@ func TestOCIReleaseEvidenceCoversEveryPlatformLayer(t *testing.T) {
 	unbound.Report.ArtifactSHA256 = receipt.Submission.Digest()
 	if err = store.Add(index, unbound); err == nil {
 		t.Fatal("stored OCI evidence that names no checked layer")
+	}
+}
+
+func TestOCIDefaultBranchAdmissionPreservesReleaseAndWorkflowCommits(t *testing.T) {
+	service, receipt, _ := ociComponentRelease(t, componentLayer("linux"))
+	receipt.Identity = defaultBranchReceipt().Identity
+	service.Providers["github"] = defaultBranchOverrideProvider{service.Providers["github"], "release/current"}
+	index := EmptyIndex()
+	admission, err := service.Admit(t.Context(), &index, receipt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if admission.Entry.Commit != strings.Repeat("a", 40) || admission.Entry.Receipt.Identity.Commit != strings.Repeat("b", 40) {
+		t.Fatal("OCI admission conflated release and workflow commits")
+	}
+	store := Store{Directory: filepath.Join(t.TempDir(), "plugins")}
+	if err := store.Merge(index); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := store.Load()
+	if err != nil || len(loaded.Entries) != 1 {
+		t.Fatal("OCI branch receipt failed persistence", err)
+	}
+	if _, err := service.Admit(t.Context(), &loaded, receipt); err != nil {
+		t.Fatal("OCI branch replay failed", err)
 	}
 }
 

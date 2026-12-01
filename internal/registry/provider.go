@@ -17,9 +17,10 @@ import (
 )
 
 type Release struct {
-	Entry       Entry
-	Size        int64
-	DownloadURL string
+	DefaultBranch string
+	Entry         Entry
+	Size          int64
+	DownloadURL   string
 }
 type ReleaseProvider interface {
 	ResolveRelease(context.Context, Submission) (Release, error)

@@ -199,7 +199,8 @@ async function renderSite(data: SiteData, output: string): Promise<string[]> {
 		downloads,
 	}));
 	await writeFile(join(assets, 'search-index.json'), JSON.stringify(summaries));
-	const files = ['assets/client.js', 'assets/site.css', 'assets/search-index.json'];
+	await copyFile(new URL('../static/tombi.toml', import.meta.url), join(output, 'tombi.toml'));
+	const files = ['assets/client.js', 'assets/site.css', 'assets/search-index.json', 'tombi.toml'];
 	async function page(path: string, html: string) {
 		const target = join(output, path);
 		await mkdir(dirname(target), { recursive: true });

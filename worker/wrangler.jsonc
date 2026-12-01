@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "actionlint-plugin-registry",
+  "name": "actionlint-registry",
   "account_id": "83a61abe8741defe835d035b1f4e49af",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-18",

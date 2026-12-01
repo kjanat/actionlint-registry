@@ -40,6 +40,65 @@ test('an empty catalogue links to publishing instructions', async () => {
 	expect(home).not.toContain('class="plugin-card"');
 });
 
+test('the built Tombi preset preserves default schema validation when extended', async () => {
+	const artifact = await createExport([]);
+	await buildSite(artifact, artifact);
+	const preset = await readFile(join(artifact, 'tombi.toml'), 'utf8');
+	expect(Bun.TOML.parse(preset)).toEqual({
+		schema: {
+			catalog: {
+				paths: [
+					'tombi://www.schemastore.org/api/json/catalog.json',
+					'https://www.schemastore.org/api/json/catalog.json',
+					'https://plugins.actionlint.kjanat.dev/schemas/plugin-config.catalog.json',
+				],
+			},
+		},
+		schemas: [{
+			path: 'https://raw.githubusercontent.com/kjanat/actionlint/master/actionlint.schema.json',
+			include: ['**/actionlint.toml'],
+		}],
+	});
+	expect(await Bun.file(join(artifact, '.registry-site-files.json')).json()).toContain('tombi.toml');
+
+	const project = join(artifact, 'project');
+	const withoutDefaultCatalogs = join(project, 'without-default-catalogs');
+	await mkdir(withoutDefaultCatalogs, { recursive: true });
+	await writeFile(join(withoutDefaultCatalogs, 'tombi.toml'), '[schema.catalog]\npaths = []\n');
+	const projectConfig = join(project, 'tombi.toml');
+	const cargoManifest = join(project, 'Cargo.toml');
+	const lintCargoManifest = () =>
+		Bun.spawnSync(
+			[
+				'tombi',
+				'lint',
+				'--offline',
+				'--error-on-warnings',
+				'--diagnostics-format=json',
+				'--diagnostics-file=diagnostics.json',
+				'Cargo.toml',
+			],
+			{ cwd: project, env: { ...process.env, TOMBI_CACHE_HOME: join(project, 'schema-cache') } },
+		);
+	await writeFile(projectConfig, 'extends = ["without-default-catalogs/tombi.toml"]\n');
+	await writeFile(cargoManifest, '[package]\nname = 1\nedition = "2021"\n');
+	const withoutPreset = lintCargoManifest();
+	expect(withoutPreset.exitCode, withoutPreset.stderr.toString()).toBe(0);
+
+	await writeFile(projectConfig, 'extends = ["without-default-catalogs/tombi.toml", "../tombi.toml"]\n');
+	await writeFile(cargoManifest, '[package]\nname = "preset-fixture"\nedition = "2021"\n');
+	const valid = lintCargoManifest();
+	expect(valid.exitCode, valid.stderr.toString()).toBe(0);
+
+	await writeFile(cargoManifest, '[package]\nname = 1\nedition = "2021"\n');
+	const invalid = lintCargoManifest();
+	expect(invalid.exitCode, invalid.stderr.toString()).toBe(1);
+	expect(await Bun.file(join(project, 'diagnostics.json')).json()).toContainEqual(expect.objectContaining({
+		path: 'Cargo.toml',
+		code: 'jsonschema/type-mismatch',
+	}));
+});
+
 test('a separate output lists the legacy records it copies', async () => {
 	const directory = await createExport([fixture('Plugin')]);
 	await unlink(join(directory, 'downloads.json'));
@@ -53,6 +112,7 @@ test('a separate output lists the legacy records it copies', async () => {
 		await readFile(join(directory, 'index.json'), 'utf8'),
 	);
 	expect(await readFile(join(output, record), 'utf8')).toBe(await readFile(join(directory, record), 'utf8'));
+	expect(await Bun.file(join(output, 'tombi.toml')).exists()).toBe(true);
 	expect(await Bun.file(join(output, '.registry-export-files.json')).json()).toEqual([
 		'index.json',
 		`plugins/${'1'.padStart(64, '0')}/index.json`,

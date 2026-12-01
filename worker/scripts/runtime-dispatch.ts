@@ -3,6 +3,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Miniflare, Response } from 'miniflare';
 import type { Request as RuntimeRequest } from 'miniflare';
+import { wasmModules } from './runtime-wasm-modules.ts';
 
 const bundle = await readFile('.dry-run/index.js', 'utf8');
 const installationToken = `ghs_123_${'a'.repeat(600)}.test-payload.test_signature`;
@@ -59,6 +60,7 @@ for (const redirectAt of [0, 1, 2]) {
 					modules: {
 						'probe.js': { type: 'esm', contents: probe },
 						'index.js': { type: 'esm', contents: bundle },
+						...wasmModules,
 					},
 				},
 				exports: { Probe: { type: 'durable-object', storage: 'sqlite' } },
