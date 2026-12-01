@@ -5,12 +5,20 @@ on:
     branches: [master]
     paths:
       - /go.*
+      - /package.json
+      - /bun.lock
+      - /tsconfig.json
       - /.github/action-major-version
       - /**/action.yml
       - /actions/src/**
+      - /scripts/validate.sh
       - /cmd/registry/**/*.go
       - /internal/**/*.go
+      - /schemas/*.go
       - /schemas/*.schema.json
+      - /adapters/actionlint/go.*
+      - /adapters/actionlint/**/*.go
+      - /registry/plugins/**/*.json
       - "!**/*test.go"
 
 permissions: {}
@@ -25,7 +33,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       # Push the action major tag.
-      contents: write 
+      contents: write
     environment:
       name: action-bump
       deployment: false
