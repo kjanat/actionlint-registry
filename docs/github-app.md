@@ -32,10 +32,6 @@ All four tokens are restricted to the registry repository. The App's private key
 can request any of these permissions, so keep them out of jobs that execute
 publisher plugins.
 
-ghcr.io refused an installation token of the App for a push to
-`ghcr.io/kjanat/actionlint-registry` in run 46336530393. The Pages snapshot job
-pushes the image with its job token.
-
 ## Configure the deployment
 
 The App registration is available in [the owner's GitHub settings](https://github.com/settings/apps/actionlint-plugin-registry).
