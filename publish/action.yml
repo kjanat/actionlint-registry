@@ -85,41 +85,29 @@ runs:
       shell: bash
       working-directory: ${{ github.action_path }}/..
       env:
-        PACKAGE_DIRECTORY: ${{ inputs.directory }}
-        PLUGIN_ASSET: ${{ inputs.asset }}
-        PLUGIN_SHA256: ${{ inputs.sha256 }}
-        PLUGIN_OCI: ${{ inputs.oci }}
-        CANDIDATE_RECEIPT: ${{ inputs.candidate-receipt }}
-        ACTIONLINT: ${{ inputs.actionlint || steps.host.outputs.actionlint }}
-        FIXTURE: ${{ inputs.fixture }}
-        PLUGIN_REPOSITORY: ${{ inputs.repository }}
-        PLUGIN_TAG: ${{ inputs.tag }}
-        PLUGIN_KIND: ${{ inputs.kind }}
-        NOTES_FILE: ${{ inputs.notes-file }}
-        RECEIPT: ${{ inputs.receipt }}
-        TIMEOUT: ${{ inputs.timeout-seconds }}
+        ACTIONLINT_REGISTRY_DIRECTORY: ${{ inputs.directory }}
+        ACTIONLINT_REGISTRY_ASSET: ${{ case(inputs.oci == '', inputs.asset, '') }}
+        ACTIONLINT_REGISTRY_SHA256: ${{ case(inputs.oci == '', inputs.sha256, '') }}
+        ACTIONLINT_REGISTRY_OCI: ${{ inputs.oci }}
+        ACTIONLINT_REGISTRY_CANDIDATE_RECEIPT: ${{ inputs.candidate-receipt }}
+        ACTIONLINT_REGISTRY_HOST: ${{ inputs.actionlint || steps.host.outputs.actionlint }}
+        ACTIONLINT_REGISTRY_FIXTURE: ${{ inputs.fixture }}
+        ACTIONLINT_REGISTRY_REPOSITORY: ${{ inputs.repository }}
+        ACTIONLINT_REGISTRY_TAG: ${{ inputs.tag }}
+        ACTIONLINT_REGISTRY_KIND: ${{ inputs.kind }}
+        ACTIONLINT_REGISTRY_NOTES_FILE: ${{ inputs.notes-file }}
+        ACTIONLINT_REGISTRY_PUBLICATION_RECEIPT: ${{ inputs.receipt }}
+        ACTIONLINT_REGISTRY_TIMEOUT_SECONDS: ${{ inputs.timeout-seconds }}
+        ACTIONLINT_REGISTRY_ALLOW_CONFIG_PROCESSES: ${{ case(inputs.allow-config-processes == 'true', 'true', 'false') }}
         GH_TOKEN: ${{ inputs.github-token }}
-      run: |
-        if [[ -n "${PLUGIN_OCI}" ]]; then
-          source_args=(--oci "${PLUGIN_OCI}")
-        else
-          source_args=(--asset "${PLUGIN_ASSET}" --directory "${PACKAGE_DIRECTORY}" --sha256 "${PLUGIN_SHA256}")
-        fi
-        bun --cwd "$GITHUB_WORKSPACE" "$PWD/actions/src/public-action-cli.ts" publish "${source_args[@]}" \
-          --actionlint "${ACTIONLINT}" --candidate-receipt "${CANDIDATE_RECEIPT}" \
-          --fixture "${FIXTURE}" --kind "${PLUGIN_KIND}" --receipt "${RECEIPT}" \
-          --repository "${PLUGIN_REPOSITORY}" --tag "${PLUGIN_TAG}" --timeout-seconds "${TIMEOUT}" \
-          ${{ case(inputs.notes-file != '', '--notes-file', '') }} ${NOTES_FILE:+"$NOTES_FILE"} \
-          ${{ case(inputs.allow-config-processes == 'true', '--allow-config-processes', '') }}
+      run: bun ./actions/src/public-action-cli.ts publish
     - name: Verify published installation and offline behavior
       shell: bash
       working-directory: ${{ github.action_path }}/..
       env:
-        ACTIONLINT: ${{ inputs.actionlint || steps.host.outputs.actionlint }}
-        FIXTURE: ${{ inputs.fixture }}
-        CANDIDATE_RECEIPT: ${{ inputs.candidate-receipt }}
-        RELEASE_TAG: ${{ inputs.tag }}
-      run: bash ./scripts/validate.sh bun --cwd "$GITHUB_WORKSPACE" "$PWD/actions/src/public-action-cli.ts" verify-installation
-        --actionlint "${ACTIONLINT}" --fixture "${FIXTURE}"
-        --receipt "${CANDIDATE_RECEIPT}" --tag "${RELEASE_TAG}" --report installation.json
-        ${{ case(inputs.allow-config-processes == 'true', '--allow-config-processes', '') }}
+        ACTIONLINT_REGISTRY_HOST: ${{ inputs.actionlint || steps.host.outputs.actionlint }}
+        ACTIONLINT_REGISTRY_FIXTURE: ${{ inputs.fixture }}
+        ACTIONLINT_REGISTRY_CANDIDATE_RECEIPT: ${{ inputs.candidate-receipt }}
+        ACTIONLINT_REGISTRY_TAG: ${{ inputs.tag }}
+        ACTIONLINT_REGISTRY_ALLOW_CONFIG_PROCESSES: ${{ case(inputs.allow-config-processes == 'true', 'true', 'false') }}
+      run: bash ./scripts/validate.sh bun ./actions/src/public-action-cli.ts verify-installation

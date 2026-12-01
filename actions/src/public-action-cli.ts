@@ -1,49 +1,104 @@
 import { cli, command, flag } from '@kjanat/dreamcli';
-import { checkCandidate, checkPublished } from '@/actions/src/check.ts';
 import type { CheckOptions } from '@/actions/src/check.ts';
+import { checkCandidate, checkPublished } from '@/actions/src/check.ts';
 import { prepareFixture, verifyFixture } from '@/actions/src/fixture.ts';
 import { output } from '@/actions/src/http.ts';
-import { publishOCI, publishPackage, submit as submitRelease } from '@/actions/src/publish.ts';
 import type { Submission } from '@/actions/src/publish.ts';
+import { publishOCI, publishPackage, submit as submitRelease } from '@/actions/src/publish.ts';
 
 const check = command('check')
 	.description(
 		'Install and exercise an unpublished candidate without creating a release',
 	)
-	.flag('registry', flag.string().required().describe('Registry executable'))
+	.flag(
+		'registry',
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_EXECUTABLE')
+			.required()
+			.describe('Registry executable'),
+	)
 	.flag(
 		'actionlint',
-		flag.string().default('').describe('Supported actionlint executable'),
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_HOST')
+			.default('')
+			.describe('Supported actionlint executable'),
 	)
 	.flag(
 		'artifact',
-		flag.string().default('').describe('Packaged Wasm candidate or process manifest (default: artifacts/plugin.wasm)'),
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_ARTIFACT')
+			.default('')
+			.describe(
+				'Packaged Wasm candidate or process manifest (default: artifacts/plugin.wasm)',
+			),
 	)
-	.flag('oci', flag.string().default('').describe('OCI reference pinned by @sha256'))
+	.flag(
+		'oci',
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_OCI')
+			.default('')
+			.describe('OCI reference pinned by @sha256'),
+	)
 	.flag(
 		'oci-layout',
-		flag.string().default('').describe('Read the pinned OCI graph from a local ORAS image layout without network'),
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_OCI_LAYOUT')
+			.default('')
+			.describe(
+				'Read the pinned OCI graph from a local ORAS image layout without network',
+			),
 	)
 	.flag(
 		'kind',
-		flag.enum(['core', 'component', 'manifest']).describe('Execution kind, inferred from the artifact when omitted'),
+		flag
+			.enum(['core', 'component', 'manifest'])
+			.env('ACTIONLINT_REGISTRY_KIND')
+			.describe('Execution kind, inferred from the artifact when omitted'),
 	)
-	.flag('allow-config-processes', flag.boolean().describe('Consent to execute native process plugins during checks'))
-	.flag('checker', flag.string().default('').describe('Compatibility checker that runs before installation'))
+	.flag(
+		'allow-config-processes',
+		flag
+			.boolean()
+			.env('ACTIONLINT_REGISTRY_ALLOW_CONFIG_PROCESSES')
+			.describe('Consent to execute native process plugins during checks'),
+	)
+	.flag(
+		'checker',
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_CHECKER')
+			.default('')
+			.describe('Compatibility checker that runs before installation'),
+	)
 	.flag(
 		'fixture',
-		flag.string().default('').describe('Plugin behavioral fixture module'),
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_FIXTURE')
+			.default('')
+			.describe('Plugin behavioral fixture module'),
 	)
 	.flag(
 		'store',
 		flag
 			.string()
+			.env('ACTIONLINT_REGISTRY_STORE')
 			.default('registry/plugins')
 			.describe('Existing registry registrations'),
 	)
 	.flag(
 		'report',
-		flag.string().default('candidate.json').describe('Candidate check receipt'),
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_CANDIDATE_REPORT')
+			.default('candidate.json')
+			.describe('Candidate check receipt'),
 	)
 	.example(
 		({ name }) =>
@@ -59,12 +114,16 @@ const check = command('check')
 		if (flags.oci && flags.artifact) {
 			throw new Error('OCI source is mutually exclusive with --artifact');
 		}
-		if (flags['oci-layout'] && !flags.oci) throw new Error('--oci-layout requires --oci');
+		if (flags['oci-layout'] && !flags.oci) {
+			throw new Error('--oci-layout requires --oci');
+		}
 		if (!flags.actionlint || !flags.fixture) {
 			throw new Error('Candidate checks require --actionlint and --fixture');
 		}
 		if (flags.kind === 'manifest' && !flags['allow-config-processes']) {
-			throw new Error('Process candidate checks require explicit --allow-config-processes consent');
+			throw new Error(
+				'Process candidate checks require explicit --allow-config-processes consent',
+			);
 		}
 		const options: CheckOptions = {
 			actionlint: flags.actionlint,
@@ -87,21 +146,37 @@ const verifyInstallation = command('verify-installation')
 	.description(
 		'Verify delivery of the exact candidate through the production registry',
 	)
-	.flag('tag', flag.string().required().describe('Published release tag'))
+	.flag(
+		'tag',
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_TAG')
+			.required()
+			.describe('Published release tag'),
+	)
 	.flag(
 		'actionlint',
-		flag.string().required().describe('Supported host executable'),
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_HOST')
+			.required()
+			.describe('Supported host executable'),
 	)
 	.flag(
 		'fixture',
 		flag
 			.string()
+			.env('ACTIONLINT_REGISTRY_FIXTURE')
 			.required()
 			.describe('Behavioral fixture used by the candidate check'),
 	)
 	.flag(
 		'receipt',
-		flag.string().required().describe('Successful candidate check receipt'),
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_CANDIDATE_RECEIPT')
+			.required()
+			.describe('Successful candidate check receipt'),
 	)
 	.flag(
 		'report',
@@ -112,39 +187,83 @@ const verifyInstallation = command('verify-installation')
 	)
 	.flag(
 		'allow-config-processes',
-		flag.boolean().describe('Consent to execute native process plugins during delivery checks'),
+		flag
+			.boolean()
+			.env('ACTIONLINT_REGISTRY_ALLOW_CONFIG_PROCESSES')
+			.describe(
+				'Consent to execute native process plugins during delivery checks',
+			),
 	)
 	.action(async ({ flags, out }) => {
-		out.json(await checkPublished({ ...flags, allowConfigProcesses: flags['allow-config-processes'] }));
+		out.json(
+			await checkPublished({
+				...flags,
+				allowConfigProcesses: flags['allow-config-processes'],
+			}),
+		);
 	});
 
 const publish = command('publish')
 	.description(
 		'Publish a verified release asset or submit a pinned OCI source and wait for admission',
 	)
-	.flag('actionlint', flag.string().default('').describe('Host executable used by the candidate check'))
-	.flag('fixture', flag.string().default('').describe('Behavioral fixture used by the candidate check'))
+	.flag(
+		'actionlint',
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_HOST')
+			.default('')
+			.describe('Host executable used by the candidate check'),
+	)
+	.flag(
+		'fixture',
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_FIXTURE')
+			.default('')
+			.describe('Behavioral fixture used by the candidate check'),
+	)
 	.flag(
 		'directory',
-		flag.string().default('artifacts').describe('Package directory'),
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_DIRECTORY')
+			.default('artifacts')
+			.describe('Package directory'),
 	)
 	.flag(
 		'asset',
-		flag.string().default('').describe('Release asset filename'),
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_ASSET')
+			.default('')
+			.describe('Release asset filename'),
 	)
 	.flag(
 		'sha256',
-		flag.string().default('').describe('Asset SHA-256'),
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_SHA256')
+			.default('')
+			.describe('Asset SHA-256'),
 	)
 	.flag(
 		'oci',
-		flag.string().default('').describe('OCI reference pinned by @sha256'),
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_OCI')
+			.default('')
+			.describe('OCI reference pinned by @sha256'),
 	)
 	.flag(
 		'repository',
 		flag
 			.string()
-			.env('GITHUB_REPOSITORY')
+			.env(
+				process.env.ACTIONLINT_REGISTRY_REPOSITORY === undefined
+					? 'GITHUB_REPOSITORY'
+					: 'ACTIONLINT_REGISTRY_REPOSITORY',
+			)
 			.required()
 			.describe('Public owner/repository'),
 	)
@@ -152,7 +271,11 @@ const publish = command('publish')
 		'tag',
 		flag
 			.string()
-			.env('GITHUB_REF_NAME')
+			.env(
+				process.env.ACTIONLINT_REGISTRY_TAG === undefined
+					? 'GITHUB_REF_NAME'
+					: 'ACTIONLINT_REGISTRY_TAG',
+			)
 			.required()
 			.describe('Existing release tag'),
 	)
@@ -160,22 +283,38 @@ const publish = command('publish')
 		'kind',
 		flag
 			.enum(['core', 'component', 'manifest'])
+			.env('ACTIONLINT_REGISTRY_KIND')
 			.default('component')
 			.describe('Plugin format'),
 	)
-	.flag('allow-config-processes', flag.boolean().describe('Consent to execute native process plugins during checks'))
+	.flag(
+		'allow-config-processes',
+		flag
+			.boolean()
+			.env('ACTIONLINT_REGISTRY_ALLOW_CONFIG_PROCESSES')
+			.describe('Consent to execute native process plugins during checks'),
+	)
 	.flag(
 		'candidate-receipt',
-		flag.string().default('').describe('Successful candidate check receipt'),
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_CANDIDATE_RECEIPT')
+			.default('')
+			.describe('Successful candidate check receipt'),
 	)
 	.flag(
 		'notes-file',
-		flag.string().default('').describe('Optional release notes file'),
+		flag
+			.string()
+			.env('ACTIONLINT_REGISTRY_NOTES_FILE')
+			.default('')
+			.describe('Optional release notes file'),
 	)
 	.flag(
 		'receipt',
 		flag
 			.string()
+			.env('ACTIONLINT_REGISTRY_PUBLICATION_RECEIPT')
 			.default('publication.json')
 			.describe('Publication progress receipt'),
 	)
@@ -183,16 +322,21 @@ const publish = command('publish')
 		'timeout-seconds',
 		flag
 			.number()
+			.env('ACTIONLINT_REGISTRY_TIMEOUT_SECONDS')
 			.default(1800)
 			.describe('Publication deadline, including HTTP retries'),
 	)
 	.action(async ({ flags }) => {
 		if (!flags.actionlint || !flags.fixture || !flags['candidate-receipt']) {
-			throw new Error('Publication requires --actionlint, --fixture, and --candidate-receipt from a successful check');
+			throw new Error(
+				'Publication requires --actionlint, --fixture, and --candidate-receipt from a successful check',
+			);
 		}
 		if (flags.oci) {
 			if (flags.asset || flags.sha256) {
-				throw new Error('OCI source is mutually exclusive with --asset and --sha256');
+				throw new Error(
+					'OCI source is mutually exclusive with --asset and --sha256',
+				);
 			}
 			await publishOCI({
 				actionlint: flags.actionlint,
@@ -209,7 +353,9 @@ const publish = command('publish')
 			return;
 		}
 		const asset = flags.asset || (flags.kind === 'manifest' ? '' : 'plugin.wasm');
-		if (!asset || !flags.sha256) throw new Error('Supply --asset and --sha256, or supply --oci');
+		if (!asset || !flags.sha256) {
+			throw new Error('Supply --asset and --sha256, or supply --oci');
+		}
 		await publishPackage({
 			actionlint: flags.actionlint,
 			fixture: flags.fixture,
@@ -255,15 +401,27 @@ const submit = command('submit')
 	)
 	.flag(
 		'asset',
-		flag.string().env('PLUGIN_ASSET').default('').describe('Release asset name'),
+		flag
+			.string()
+			.env('PLUGIN_ASSET')
+			.default('')
+			.describe('Release asset name'),
 	)
 	.flag(
 		'sha256',
-		flag.string().env('PLUGIN_SHA256').default('').describe('Release asset SHA-256'),
+		flag
+			.string()
+			.env('PLUGIN_SHA256')
+			.default('')
+			.describe('Release asset SHA-256'),
 	)
 	.flag(
 		'oci',
-		flag.string().env('PLUGIN_OCI').default('').describe('OCI reference pinned by @sha256'),
+		flag
+			.string()
+			.env('PLUGIN_OCI')
+			.default('')
+			.describe('OCI reference pinned by @sha256'),
 	)
 	.flag(
 		'kind',
@@ -274,11 +432,13 @@ const submit = command('submit')
 			.describe('Plugin format'),
 	)
 	.action(async ({ flags }) => {
-		const source: Extract<Submission, { schema_version: 2 }>['artifact'] | null = flags.oci
-			? { type: 'oci', reference: flags.oci }
-			: flags.asset && flags.sha256
-			? { type: 'release-asset', name: flags.asset, sha256: flags.sha256 }
-			: null;
+		const source:
+			| Extract<Submission, { schema_version: 2 }>['artifact']
+			| null = flags.oci
+				? { type: 'oci', reference: flags.oci }
+				: flags.asset && flags.sha256
+				? { type: 'release-asset', name: flags.asset, sha256: flags.sha256 }
+				: null;
 		if (source === null || (flags.oci && (flags.asset || flags.sha256))) {
 			throw new Error('Supply either --oci or both --asset and --sha256');
 		}
@@ -313,10 +473,16 @@ const fixture = command('fixture')
 	)
 	.flag(
 		'allow-config-processes',
-		flag.boolean().describe('Consent to execute native process plugins during fixture checks'),
+		flag
+			.boolean()
+			.describe(
+				'Consent to execute native process plugins during fixture checks',
+			),
 	)
 	.action(async ({ flags }) => {
-		if (flags.phase === 'prepare') return await prepareFixture(flags.fixture, flags.directory);
+		if (flags.phase === 'prepare') {
+			return await prepareFixture(flags.fixture, flags.directory);
+		}
 		const result = await verifyFixture(
 			flags.fixture,
 			flags.actionlint,
@@ -334,4 +500,9 @@ export const publicActionCLI = cli('actionlint-registry')
 	.command(submit)
 	.command(fixture);
 
-if (import.meta.main) await publicActionCLI.run();
+if (import.meta.main) {
+	if (process.env.GITHUB_ACTION_PATH && process.env.GITHUB_WORKSPACE) {
+		process.chdir(process.env.GITHUB_WORKSPACE);
+	}
+	await publicActionCLI.run();
+}

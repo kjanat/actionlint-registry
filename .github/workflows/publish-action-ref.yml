@@ -44,15 +44,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           major=$(cat .github/action-major-version)
-          [[ "$major" =~ ^[1-9][0-9]*$ ]]
-          ref="refs/tags/action/v$major"
-          previous=$(git rev-parse --verify --quiet "$ref") || previous=''
-          if [[ -n "$previous" ]]; then
-            if git merge-base --is-ancestor "$GITHUB_SHA" "$previous"; then
-              echo "$ref already includes $GITHUB_SHA"
+          [[ "${major}" =~ ^[1-9][0-9]*$ ]]
+          ref="refs/tags/action/v${major}"
+          previous=$(git rev-parse --verify --quiet "${ref}") || previous=''
+          if [[ -n "${previous}" ]]; then
+            if git merge-base --is-ancestor "${GITHUB_SHA}" "${previous}"; then
+              echo "${ref} already includes ${GITHUB_SHA}"
               exit 0
             fi
-            git merge-base --is-ancestor "$previous" "$GITHUB_SHA"
+            git merge-base --is-ancestor "${previous}" "${GITHUB_SHA}"
           fi
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.commit.verification.verified' | grep -Fx true
-          git push --force-with-lease="$ref:$previous" origin "$GITHUB_SHA:$ref"
+          gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}" --jq '.commit.verification.verified' | grep -Fx true
+          git push --force-with-lease="${ref}:${previous}" origin "${GITHUB_SHA}:${ref}"
