@@ -33,7 +33,8 @@ const deploymentProtectionRuleCallbackURLPattern = new RegExp(
 
 const deploymentEnvironmentPolicies: ReadonlyMap<string, DeploymentEnvironmentPolicy> = new Map([
 	[registryDeploymentEnvironment, {
-		requiredGitRef: 'refs/heads/master',
+		// GitHub sends the short name after the registry environment filters deployments to the master branch and excludes tags.
+		requiredGitRef: 'master',
 		trustedTriggeringEvents: new Set(['push', 'schedule', 'workflow_dispatch']),
 	}],
 ]);

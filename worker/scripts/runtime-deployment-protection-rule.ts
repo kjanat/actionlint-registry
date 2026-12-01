@@ -109,7 +109,7 @@ function sign(body: string): string {
 }
 
 try {
-	const trusted = payload('schedule', 'refs/heads/master');
+	const trusted = payload('workflow_dispatch', 'master');
 	assert.deepEqual(await deliver(trusted, `sha256=${'0'.repeat(64)}`), {
 		status: 401,
 		result: { error: 'The webhook signature is missing or invalid.' },
@@ -128,12 +128,12 @@ try {
 		{
 			environment_name: 'registry',
 			state: 'approved',
-			comment: 'The registry bot approved a schedule run on refs/heads/master.',
+			comment: 'The registry bot approved a workflow_dispatch run on master.',
 		},
 		{
 			environment_name: 'registry',
 			state: 'rejected',
-			comment: 'The registry environment accepts runs on refs/heads/master only. Received ref: refs/pull/7/merge.',
+			comment: 'The registry environment accepts runs on master only. Received ref: refs/pull/7/merge.',
 		},
 	]);
 	assert.equal(outboundRequests, 4);

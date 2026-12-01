@@ -74,7 +74,7 @@ run's callback with an installation token limited to Deployments write.
 The Worker approves a run when all three conditions hold:
 
 - The environment is `registry`.
-- The ref is `refs/heads/master`.
+- The webhook ref is the short name `master`. GitHub first applies the environment policy, which allows only the `master` branch and excludes all tags.
 - The workflow event is `push`, `schedule` or `workflow_dispatch`.
 
 The Worker rejects every other run with a comment that names the failed condition.
