@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { Miniflare, Response } from 'miniflare';
 import type { Request as RuntimeRequest } from 'miniflare';
+import { Miniflare, Response } from 'miniflare';
 import { wasmModules } from './runtime-wasm-modules.ts';
 
 const bundle = await readFile('.dry-run/index.js', 'utf8');
