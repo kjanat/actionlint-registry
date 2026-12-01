@@ -1,4 +1,5 @@
 import { HttpError, text } from '#model';
+import { registryRepository } from '#registry-repository';
 
 export interface DeploymentProtectionRuleRequest {
 	environmentName: string | undefined;
@@ -23,9 +24,10 @@ interface DeploymentEnvironmentPolicy {
 }
 
 export const registryDeploymentEnvironment = 'registry';
-const registryRepositoryFullName = 'kjanat/actionlint-registry';
-const deploymentProtectionRuleCallbackURLPattern =
-	/^https:\/\/api\.github\.com\/repos\/kjanat\/actionlint-registry\/actions\/runs\/([1-9][0-9]{0,19})\/deployment_protection_rule$/u;
+const deploymentProtectionRuleCallbackURLPattern = new RegExp(
+	String.raw`^https://api\.github\.com/repos/${registryRepository.fullName.replaceAll('.', '\\.')}/actions/runs/([1-9][0-9]{0,19})/deployment_protection_rule$`,
+	'u',
+);
 
 const deploymentEnvironmentPolicies: ReadonlyMap<string, DeploymentEnvironmentPolicy> = new Map([
 	[registryDeploymentEnvironment, {
@@ -65,7 +67,7 @@ export function parseDeploymentProtectionRuleRequest(
 		|| String(installation.id) !== expected.GITHUB_APP_INSTALLATION_ID
 		|| typeof repository.id !== 'number' || !Number.isSafeInteger(repository.id)
 		|| String(repository.id) !== expected.REGISTRY_REPOSITORY_ID
-		|| repository.full_name !== registryRepositoryFullName
+		|| repository.full_name !== registryRepository.fullName
 		|| typeof payload.deployment_callback_url !== 'string'
 	) throw invalidDeploymentProtectionRulePayload();
 	const workflowRunID = deploymentProtectionRuleCallbackURLPattern.exec(payload.deployment_callback_url)?.[1];

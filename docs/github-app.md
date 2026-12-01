@@ -14,7 +14,7 @@ The App requires the following repository permissions:
 | ------------ | -------------- | ------------------------------------------------------------------------------------------ |
 | Actions      | Read and write | Start the registry validation workflow. GitHub requires read access for a protection rule. |
 | Attestations | Read and write | Store the provenance attestation of each Pages snapshot.                                   |
-| Contents     | Read and write | Commit and push accepted version records.                                                  |
+| Contents     | Read and write | Push version records, status changes and compatibility reports.                             |
 | Deployments  | Read and write | Approve or reject runs that deploy to the `registry` environment.                          |
 | Metadata     | Read-only      | Identify the repository. GitHub includes this permission automatically.                    |
 
@@ -63,8 +63,8 @@ Configure these values for the Cloudflare Worker:
 
 Deploy the Worker with `GITHUB_WEBHOOK_SECRET`, redeliver the ping from the App’s
 Recent deliveries page, and confirm the Worker returns HTTP 200.
-Then enable the App under Deployment protection rules in the settings of the
-repository's `registry` environment. The [Worker README](../worker/README.md#deployment-protection-rule)
+After admission completion runs independently of Pages, enable the App under
+Deployment protection rules in the repository's `registry` environment. The [Worker README](../worker/README.md#deployment-protection-rule)
 lists the runs that the Worker approves. On the first real deployment delivery,
 inspect the `ref` field in Recent deliveries and verify that it is exactly
 `refs/heads/master` before relying on the gate.

@@ -112,9 +112,8 @@ bun run --cwd worker check:bundle
 Run `bunx wrangler deploy` in this directory. A deploy applies the observability
 settings in `wrangler.jsonc` over the dashboard's settings.
 
-Renaming this repository requires a matching change to the GitHub App dispatcher,
-the deployment protection rule callback pattern, the validator workflow identity,
-the Go vanity metadata and `REGISTRY_WORKFLOW_REF`.
+When renaming this repository, update the full name in `src/registry-repository.ts`
+and the `REGISTRY_WORKFLOW_REF` binding.
 
 The Worker resolves the publisher default branch through Git `HEAD` with
 `git-remote-refs`; repository IDs and visibility come from the verified OIDC

@@ -1,4 +1,5 @@
 import { importPKCS8, SignJWT } from 'jose';
+import { registryRepository } from '#registry-repository';
 
 export interface GitHubAppConfig {
 	GITHUB_APP_CLIENT_ID: string;
@@ -59,8 +60,6 @@ export interface DeploymentProtectionRuleReview {
 	comment: string;
 }
 
-const repository = 'kjanat/actionlint-registry';
-const repositoryID = '1424600475';
 const api = 'https://api.github.com';
 const maxResponse = 65536;
 
@@ -182,7 +181,7 @@ export function isGitHubAppConfigurationWellFormed(config: GitHubAppConfig): boo
 		&& /^[A-Za-z0-9_.-]{1,128}$/u.test(config.GITHUB_APP_CLIENT_ID)
 		&& typeof config.GITHUB_APP_INSTALLATION_ID === 'string'
 		&& /^[1-9][0-9]{0,19}$/u.test(config.GITHUB_APP_INSTALLATION_ID)
-		&& config.REGISTRY_REPOSITORY_ID === repositoryID;
+		&& config.REGISTRY_REPOSITORY_ID === registryRepository.id;
 }
 
 async function mintRegistryRepositoryInstallationToken(
@@ -211,7 +210,7 @@ async function mintRegistryRepositoryInstallationToken(
 			`/app/installations/${config.GITHUB_APP_INSTALLATION_ID}/access_tokens`,
 			jwt,
 			{
-				repository_ids: [Number(repositoryID)],
+				repository_ids: [Number(registryRepository.id)],
 				permissions: requestedPermissionSet,
 			},
 			signal,
@@ -232,7 +231,7 @@ async function mintRegistryRepositoryInstallationToken(
 			throw new failure({ code: 'invalid', stage, reason: 'repositories-count' });
 		}
 		const grantedRepository = record(grant.repositories[0]);
-		if (grantedRepository.id !== Number(repositoryID) || grantedRepository.full_name !== repository) {
+		if (grantedRepository.id !== Number(registryRepository.id) || grantedRepository.full_name !== registryRepository.fullName) {
 			throw new failure({ code: 'invalid', stage, reason: 'repository-identity' });
 		}
 		// Opaque bearer credentials: GitHub's stateless tokens exceed the old
@@ -265,7 +264,7 @@ export async function dispatchAdmission(
 		DispatchFailure,
 		fetcher,
 		'workflow-dispatch',
-		`/repos/${repository}/actions/workflows/admission.yml/dispatches`,
+		`/repos/${registryRepository.fullName}/actions/workflows/admission.yml/dispatches`,
 		token,
 		{ ref: 'master' },
 	);
@@ -309,7 +308,7 @@ export async function submitDeploymentProtectionRuleReview(
 		DeploymentProtectionRuleReviewFailure,
 		fetcher,
 		'deployment-protection-rule-review',
-		`/repos/${repository}/actions/runs/${review.workflowRunID}/deployment_protection_rule`,
+		`/repos/${registryRepository.fullName}/actions/runs/${review.workflowRunID}/deployment_protection_rule`,
 		token,
 		{ environment_name: review.environmentName, state: review.state, comment: review.comment },
 		signal,
