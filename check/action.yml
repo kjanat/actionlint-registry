@@ -56,7 +56,6 @@ runs:
         OCI: ${{ inputs.oci }}
         OCI_LAYOUT: ${{ inputs.oci-layout }}
         KIND: ${{ inputs.kind }}
-        ALLOW_CONFIG_PROCESSES: ${{ inputs.allow-config-processes }}
         ACTIONLINT: ${{ inputs.actionlint }}
         FIXTURE: ${{ inputs.fixture }}
         REPORT: ${{ inputs.report }}
@@ -76,14 +75,11 @@ runs:
           store="$tools/store"
           mkdir "$store"
         fi
-        consent=()
-        if [[ "$ALLOW_CONFIG_PROCESSES" == "true" ]]; then consent+=(--allow-config-processes); fi
-        kind_args=()
-        if [[ -n "$KIND" ]]; then kind_args+=(--kind "$KIND"); fi
-        layout_args=()
-        if [[ -n "$OCI_LAYOUT" ]]; then layout_args+=(--oci-layout "$OCI_LAYOUT"); fi
         env -u GOROOT go -C "$ACTION_PATH/../adapters/actionlint" build -trimpath -o "$tools/checker" .
         bash "$ACTION_PATH/../scripts/validate.sh" bun "$ACTION_PATH/../actions/src/public-action-cli.ts" check \
           --registry "$tools/registry" --actionlint "$ACTIONLINT" \
           --artifact "$ARTIFACT" --oci "$OCI" --fixture "$FIXTURE" \
-          --store "$store" --report "$REPORT" --checker "$tools/checker" "${kind_args[@]}" "${consent[@]}" "${layout_args[@]}"
+          --store "$store" --report "$REPORT" --checker "$tools/checker" \
+          ${{ case(inputs.kind != '', '--kind', '') }} ${KIND:+"$KIND"} \
+          ${{ case(inputs.oci-layout != '', '--oci-layout', '') }} ${OCI_LAYOUT:+"$OCI_LAYOUT"} \
+          ${{ case(inputs.allow-config-processes == 'true', '--allow-config-processes', '') }}
