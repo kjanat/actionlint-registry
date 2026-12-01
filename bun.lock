@@ -57,7 +57,7 @@
     },
     "worker": {
       "@biomejs/biome": "2.6.9",
-      "git-remote-refs": "0.1.1",
+      "git-remote-refs": "0.2.0",
       "jose": "6.2.18",
       "miniflare": "5.20261019.2-beta",
       "wrangler": "4.168.0",
@@ -344,7 +344,7 @@
 
     "get-proto": ["get-proto@1.0.1", "", { "dependencies": { "dunder-proto": "^1.0.1", "es-object-atoms": "^1.0.0" } }, "sha512-sTSfBjoXBp89JvIKIefqw7U2CCebsc74kiY6awiGogKtoSGbgjYE/G/+l9sF3MWFPNc9IcoOC4ODfKHfxFmp0g=="],
 
-    "git-remote-refs": ["git-remote-refs@0.1.1", "", {}, "sha512-ZzSbXucl4Y6BGflk++8IOfQv5gDN0SDUEGfTN5FfRSj1Lcw0IuAkB0Q6wk42W4CANpUB9MW0sCzXXCwKdRds2g=="],
+    "git-remote-refs": ["git-remote-refs@0.2.0", "", {}, "sha512-CIYoqb9dXMsbiyZls367ejsnbURDmyUlKPQk5KebZHFXtULBnxfGS9d0LSRBO0I8kdVBpfd/ZvCdRzlcKRhJrg=="],
 
     "gopd": ["gopd@1.2.0", "", {}, "sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg=="],
 

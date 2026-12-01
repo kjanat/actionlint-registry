@@ -3,15 +3,11 @@ import type { Policy } from '#auth';
 import { bearer, consumer, publisher, verify } from '#auth';
 import type { GitHubAppConfig } from '#github-app';
 import { dispatchAdmission } from '#github-app';
-import { init as initializeGitRemoteRefs } from 'git-remote-refs';
-import gitRemoteRefsModule from '../.generated/git-remote-refs.wasm';
 import { errorResponse, json, preflight } from '#http';
 import { body, digest, exactKeys, HttpError, object, submission, text } from '#model';
 import { DispatchOutbox, dispatchNotification, submitWithWakeup } from '#outbox';
 import type { Database } from '#store';
 import { InboxStore } from '#store';
-
-await initializeGitRemoteRefs({ module_or_path: gitRemoteRefsModule });
 
 interface Env extends Policy, GitHubAppConfig {
 	INBOX: DurableObjectNamespace<PublicationInbox>;

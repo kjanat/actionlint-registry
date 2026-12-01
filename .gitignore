@@ -7,7 +7,6 @@
 /node_modules/
 /.tmp/
 /worker/worker-configuration.d.ts
-/worker/.generated/
 
 /actionlint-checker
 /actionlint-checker.exe

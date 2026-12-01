@@ -60,7 +60,6 @@ const runtime = new Miniflare({
 		config: {
 			name: 'registry-recovery-test',
 			compatibilityDate: '2026-10-18',
-			compatibilityFlags: ['nodejs_compat'],
 			manifest: {
 				mainModule: 'probe.js',
 				modules: {

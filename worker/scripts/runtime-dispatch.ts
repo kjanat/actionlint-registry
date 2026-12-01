@@ -55,7 +55,6 @@ for (const redirectAt of [0, 1, 2]) {
 			config: {
 				name: 'registry-dispatch-test',
 				compatibilityDate: '2026-10-18',
-				compatibilityFlags: ['nodejs_compat'],
 				manifest: {
 					mainModule: 'probe.js',
 					modules: {
