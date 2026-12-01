@@ -335,9 +335,81 @@ describe('GitHub webhook deployment reviews', () => {
 			expect(response.status).toBe(200);
 			expect(await response.json()).toEqual({ status: 'reviewed', state: 'rejected' });
 			expect(requests).toHaveLength(2);
-			expect(await requests[1]?.json()).toEqual({ environment_name: environmentName, state: 'rejected', comment });
+			expect(await requests[1]?.json()).toEqual({
+				environment_name: environmentName,
+				state: 'rejected',
+				comment: `${comment} Received ref: ${overrides.ref ?? 'refs/heads/master'}.`,
+			});
 		}
 	});
+
+	test('It sends a rejection for every missing, malformed or oversized policy field.', async () => {
+		for (const field of ['environment', 'event', 'ref']) {
+			for (const value of [undefined, 42, '', 'contains\nnewline', 'x'.repeat(513)]) {
+				const { fetcher, requests } = countingFetcher();
+				const response = await handleGitHubWebhookDelivery(
+					delivery(JSON.stringify(payload({ [field]: value }))),
+					config(),
+					fetcher,
+				);
+				expect(response.status).toBe(200);
+				expect(await requests[1]?.json()).toEqual({
+					environment_name: 'registry',
+					state: 'rejected',
+					comment: `The deployment request has a missing or invalid ${field}. Received ref: ${
+						field === 'ref' ? '(missing or invalid)' : 'refs/heads/master'
+					}.`,
+				});
+			}
+		}
+	});
+
+	test('It escapes and bounds the received ref in rejections and failure logs.', async () => {
+		const ref = `@name<bad>\`${'x'.repeat(200)}`;
+		const expectedRef = `\\u{40}name\\u{3c}bad\\u{3e}\\u{60}${'x'.repeat(117)}…`;
+		for (const status of [204, 500]) {
+			const requests: Request[] = [];
+			const response = await handleGitHubWebhookDelivery(
+				delivery(JSON.stringify(payload({ ref }))),
+				config(),
+				async request => {
+					requests.push(request);
+					return requests.length === 1 ? Response.json(grant(), { status: 201 }) : new Response(null, { status });
+				},
+			);
+			expect(response.status).toBe(status === 204 ? 200 : 502);
+			expect(await requests[1]?.json()).toMatchObject({
+				state: 'rejected',
+				comment: `The registry environment accepts runs on refs/heads/master only. Received ref: ${expectedRef}.`,
+			});
+			expect(JSON.parse(logs.at(-1) ?? '{}').ref).toBe(expectedRef);
+		}
+	});
+
+	for (const slowRequest of ['installation-token', 'deployment-review']) {
+		test(`It returns 502 when the shared delivery deadline expires during the ${slowRequest} request.`, async () => {
+			const deadline = new AbortController();
+			const timeout = spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+			const requests: Request[] = [];
+			const response = await handleGitHubWebhookDelivery(
+				delivery(JSON.stringify(payload())),
+				config(),
+				async request => {
+					requests.push(request);
+					if (slowRequest === 'deployment-review' && requests.length === 1) {
+						return Response.json(grant(), { status: 201 });
+					}
+					deadline.abort();
+					request.signal.throwIfAborted();
+					return new Response(null, { status: 204 });
+				},
+			);
+			expect(timeout.mock.calls).toEqual([[8000]]);
+			expect(requests).toHaveLength(slowRequest === 'installation-token' ? 1 : 2);
+			expect(requests.every(request => request.signal.aborted)).toBe(true);
+			expect(response.status).toBe(502);
+		});
+	}
 
 	test('It returns 502 for callback and token failures and keeps credentials and upstream text out of responses and logs.', async () => {
 		const upstream = `upstream secret for Bearer ${installationToken}`;

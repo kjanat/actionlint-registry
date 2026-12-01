@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { createPrivateKey } from 'node:crypto';
 import { exportPKCS8, exportSPKI, generateKeyPair, importSPKI, jwtVerify } from 'jose';
 import type { DeploymentProtectionRuleReview, GitHubAppConfig, GitHubFetch } from '#github-app';
@@ -100,6 +100,16 @@ describe('GitHub App dispatch', () => {
 			});
 			expect(calls).toBe(1);
 		}
+	});
+
+	test('It gives each admission request its own ten-second timeout.', async () => {
+		using timeout = spyOn(AbortSignal, 'timeout').mockImplementation(() => new AbortController().signal);
+		let calls = 0;
+		await dispatchAdmission(config(), async () =>
+			++calls === 1
+				? Response.json(grant(), { status: 201 })
+				: new Response(null, { status: 204 }));
+		expect(timeout.mock.calls).toEqual([[10000], [10000]]);
 	});
 
 	test('It accepts a legacy dispatch response without a run ID.', async () => {

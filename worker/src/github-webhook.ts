@@ -1,6 +1,8 @@
 import {
 	decideDeploymentProtectionRuleVerdict,
+	describeDeploymentRef,
 	parseDeploymentProtectionRuleRequest,
+	registryDeploymentEnvironment,
 } from '#deployment-protection-rule';
 import type { GitHubAppConfig, GitHubFetch } from '#github-app';
 import {
@@ -85,6 +87,7 @@ export async function handleGitHubWebhookDelivery(
 	config: GitHubWebhookConfig,
 	fetcher: GitHubFetch = outbound => fetch(outbound),
 ): Promise<Response> {
+	const deliveryDeadline = AbortSignal.timeout(8000);
 	try {
 		if (
 			!isGitHubAppConfigurationWellFormed(config)
@@ -108,19 +111,26 @@ export async function handleGitHubWebhookDelivery(
 		if (payload.action !== 'requested') return json({ status: 'ignored' }, 202);
 		const deploymentProtectionRuleRequest = parseDeploymentProtectionRuleRequest(payload, config);
 		const verdict = decideDeploymentProtectionRuleVerdict(deploymentProtectionRuleRequest);
+		const receivedRef = describeDeploymentRef(deploymentProtectionRuleRequest.gitRef);
 		try {
-			await submitDeploymentProtectionRuleReview(config, {
-				workflowRunID: deploymentProtectionRuleRequest.workflowRunID,
-				environmentName: deploymentProtectionRuleRequest.environmentName,
-				state: verdict.state,
-				comment: verdict.comment,
-			}, fetcher);
+			await submitDeploymentProtectionRuleReview(
+				config,
+				{
+					workflowRunID: deploymentProtectionRuleRequest.workflowRunID,
+					environmentName: deploymentProtectionRuleRequest.environmentName ?? registryDeploymentEnvironment,
+					state: verdict.state,
+					comment: verdict.state === 'rejected' ? `${verdict.comment} Received ref: ${receivedRef}.` : verdict.comment,
+				},
+				fetcher,
+				deliveryDeadline,
+			);
 		} catch (error) {
 			const failure = error instanceof DeploymentProtectionRuleReviewFailure ? error.details : undefined;
 			console.error(JSON.stringify({
 				event: 'registry-deployment-review-failed',
 				run: deploymentProtectionRuleRequest.workflowRunID,
 				state: verdict.state,
+				ref: receivedRef,
 				failure: failure ?? { code: 'unexpected' },
 			}));
 			if (failure?.stage === 'configuration' || failure?.stage === 'signing') {
@@ -130,6 +140,7 @@ export async function handleGitHubWebhookDelivery(
 		}
 		console.info(JSON.stringify({
 			event: 'registry-deployment-review-succeeded',
+			...(verdict.state === 'rejected' ? { ref: receivedRef } : {}),
 			run: deploymentProtectionRuleRequest.workflowRunID,
 			state: verdict.state,
 		}));

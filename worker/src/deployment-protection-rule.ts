@@ -1,9 +1,9 @@
 import { HttpError, text } from '#model';
 
 export interface DeploymentProtectionRuleRequest {
-	environmentName: string;
-	triggeringEvent: string;
-	gitRef: string;
+	environmentName: string | undefined;
+	triggeringEvent: string | undefined;
+	gitRef: string | undefined;
 	workflowRunID: string;
 }
 
@@ -22,12 +22,13 @@ interface DeploymentEnvironmentPolicy {
 	trustedTriggeringEvents: ReadonlySet<string>;
 }
 
+export const registryDeploymentEnvironment = 'registry';
 const registryRepositoryFullName = 'kjanat/actionlint-registry';
 const deploymentProtectionRuleCallbackURLPattern =
 	/^https:\/\/api\.github\.com\/repos\/kjanat\/actionlint-registry\/actions\/runs\/([1-9][0-9]{0,19})\/deployment_protection_rule$/u;
 
 const deploymentEnvironmentPolicies: ReadonlyMap<string, DeploymentEnvironmentPolicy> = new Map([
-	['registry', {
+	[registryDeploymentEnvironment, {
 		requiredGitRef: 'refs/heads/master',
 		trustedTriggeringEvents: new Set(['push', 'schedule', 'workflow_dispatch']),
 	}],
@@ -44,11 +45,11 @@ function payloadObject(value: unknown): Record<string, unknown> {
 	return Object.fromEntries(Object.entries(value));
 }
 
-function payloadText(value: unknown): string {
+function deploymentPolicyField(value: unknown): string | undefined {
 	try {
 		return text(value, 512);
 	} catch {
-		throw invalidDeploymentProtectionRulePayload();
+		return undefined;
 	}
 }
 
@@ -70,17 +71,35 @@ export function parseDeploymentProtectionRuleRequest(
 	const workflowRunID = deploymentProtectionRuleCallbackURLPattern.exec(payload.deployment_callback_url)?.[1];
 	if (workflowRunID === undefined) throw invalidDeploymentProtectionRulePayload();
 	return {
-		environmentName: payloadText(payload.environment),
-		triggeringEvent: payloadText(payload.event),
-		gitRef: payloadText(payload.ref),
+		environmentName: deploymentPolicyField(payload.environment),
+		triggeringEvent: deploymentPolicyField(payload.event),
+		gitRef: deploymentPolicyField(payload.ref),
 		workflowRunID,
 	};
+}
+
+export function describeDeploymentRef(ref: string | undefined): string {
+	if (ref === undefined) return '(missing or invalid)';
+	const preview = ref.slice(0, 128).replace(
+		/[^a-zA-Z0-9._/-]/gu,
+		character => `\\u{${character.codePointAt(0)?.toString(16)}}`,
+	);
+	return ref.length > 128 ? `${preview}…` : preview;
 }
 
 export function decideDeploymentProtectionRuleVerdict(
 	request: Pick<DeploymentProtectionRuleRequest, 'environmentName' | 'triggeringEvent' | 'gitRef'>,
 ): DeploymentProtectionRuleVerdict {
-	const policy = deploymentEnvironmentPolicies.get(request.environmentName);
+	for (const [field, value] of [
+		['environment', request.environmentName],
+		['event', request.triggeringEvent],
+		['ref', request.gitRef],
+	]) {
+		if (value === undefined) {
+			return { state: 'rejected', comment: `The deployment request has a missing or invalid ${field}.` };
+		}
+	}
+	const policy = deploymentEnvironmentPolicies.get(request.environmentName ?? '');
 	if (policy === undefined) {
 		return { state: 'rejected', comment: 'The registry bot has no deployment policy for this environment.' };
 	}
@@ -90,7 +109,7 @@ export function decideDeploymentProtectionRuleVerdict(
 			comment: `The ${request.environmentName} environment accepts runs on ${policy.requiredGitRef} only.`,
 		};
 	}
-	if (!policy.trustedTriggeringEvents.has(request.triggeringEvent)) {
+	if (!policy.trustedTriggeringEvents.has(request.triggeringEvent ?? '')) {
 		return {
 			state: 'rejected',
 			comment: `The ${request.environmentName} environment accepts ${

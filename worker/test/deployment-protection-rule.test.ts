@@ -188,11 +188,6 @@ describe('Deployment protection rule payload parsing', () => {
 				'https://api.github.com/repos/kjanat/actionlint-registry/actions/runs/5678%2F..%2F1/deployment_protection_rule',
 		}],
 		['a missing callback', { deployment_callback_url: undefined }],
-		['a non-string environment', { environment: { name: 'registry' } }],
-		['an empty environment', { environment: '' }],
-		['a missing event', { event: undefined }],
-		['a null ref', { ref: null }],
-		['a ref with a control character', { ref: 'refs/heads/master\n' }],
 	];
 	for (const [name, overrides] of mismatches) {
 		test(`It rejects ${name}.`, () => {

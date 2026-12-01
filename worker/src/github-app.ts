@@ -139,6 +139,7 @@ async function post<RequestStage extends string>(
 	path: string,
 	token: string,
 	body: unknown,
+	signal = AbortSignal.timeout(10000),
 ): Promise<Response> {
 	let response: Response;
 	try {
@@ -148,7 +149,7 @@ async function post<RequestStage extends string>(
 				// Workerd supports manual/follow only. Reject non-2xx below;
 				// never forward the installation token across a redirect.
 				redirect: 'manual',
-				signal: AbortSignal.timeout(10000),
+				signal,
 				headers: {
 					authorization: `Bearer ${token}`,
 					accept: 'application/vnd.github+json',
@@ -189,6 +190,7 @@ async function mintRegistryRepositoryInstallationToken(
 	config: GitHubAppConfig,
 	fetcher: GitHubFetch,
 	requestedPermissionSet: InstallationTokenPermissionSet,
+	signal?: AbortSignal,
 ): Promise<string> {
 	let stage: InstallationTokenStage = 'configuration';
 	try {
@@ -212,6 +214,7 @@ async function mintRegistryRepositoryInstallationToken(
 				repository_ids: [Number(repositoryID)],
 				permissions: requestedPermissionSet,
 			},
+			signal,
 		);
 		stage = 'installation-token';
 		const grant = await responseJSON(response);
@@ -290,6 +293,7 @@ export async function submitDeploymentProtectionRuleReview(
 	config: GitHubAppConfig,
 	review: DeploymentProtectionRuleReview,
 	fetcher: GitHubFetch = request => fetch(request),
+	signal?: AbortSignal,
 ): Promise<void> {
 	if (!/^[1-9][0-9]{0,19}$/u.test(review.workflowRunID)) {
 		throw new DeploymentProtectionRuleReviewFailure({ code: 'invalid', stage: 'deployment-protection-rule-review' });
@@ -299,6 +303,7 @@ export async function submitDeploymentProtectionRuleReview(
 		config,
 		fetcher,
 		{ deployments: 'write' },
+		signal,
 	);
 	const reviewed = await post(
 		DeploymentProtectionRuleReviewFailure,
@@ -307,6 +312,7 @@ export async function submitDeploymentProtectionRuleReview(
 		`/repos/${repository}/actions/runs/${review.workflowRunID}/deployment_protection_rule`,
 		token,
 		{ environment_name: review.environmentName, state: review.state, comment: review.comment },
+		signal,
 	);
 	if (reviewed.status === 204) return;
 	await reviewed.body?.cancel().catch(() => undefined);

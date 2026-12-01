@@ -133,7 +133,7 @@ try {
 		{
 			environment_name: 'registry',
 			state: 'rejected',
-			comment: 'The registry environment accepts runs on refs/heads/master only.',
+			comment: 'The registry environment accepts runs on refs/heads/master only. Received ref: refs/pull/7/merge.',
 		},
 	]);
 	assert.equal(outboundRequests, 4);
