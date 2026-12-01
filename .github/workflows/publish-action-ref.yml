@@ -1,0 +1,68 @@
+name: Publish action major version
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - /go.*
+      - /package.json
+      - /bun.lock
+      - /tsconfig.json
+      - /.github/action-major-version
+      - /**/action.yml
+      - /actions/src/**
+      - /scripts/validate.sh
+      - /cmd/registry/**/*.go
+      - /internal/**/*.go
+      - /schemas/*.go
+      - /schemas/*.schema.json
+      - /adapters/actionlint/go.*
+      - /adapters/actionlint/**/*.go
+      - /registry/plugins/**/*.json
+      - "!**/*test.go"
+
+permissions: {}
+concurrency:
+  group: publish-action-major-version
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # Push the action major tag.
+      contents: write
+    environment:
+      name: action-bump
+      deployment: false
+      url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 0 }
+      - name: Advance the action major tag to this verified commit
+        id: tag
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          major=$(cat .github/action-major-version)
+          if [[ ! "${major}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error file=.github/action-major-version::Expected a positive integer, got '${major}'."
+            exit 1
+          fi
+          echo "tag=action/v${major}" | tee -a "${GITHUB_OUTPUT}"
+          ref="refs/tags/action/v${major}"
+          previous=$(git rev-parse --verify --quiet "${ref}") || previous=''
+          if [[ -n "${previous}" ]]; then
+            if git merge-base --is-ancestor "${GITHUB_SHA}" "${previous}"; then
+              echo "${ref} already includes ${GITHUB_SHA}"
+              exit 0
+            fi
+            if ! git merge-base --is-ancestor "${previous}" "${GITHUB_SHA}"; then
+              echo "::error::${ref} points at ${previous}, which is not an ancestor of ${GITHUB_SHA}. Move the tag manually."
+              exit 1
+            fi
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}" --jq '.commit.verification.verified' | grep -Fx true
+          git push --force-with-lease="${ref}:${previous}" origin "${GITHUB_SHA}:${ref}"

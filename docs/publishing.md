@@ -12,7 +12,7 @@ From a registry checkout with Bun and its Go toolchain installed:
 ```sh
 bun install --frozen-lockfile --filter @kjanat-actionlint/registry-tools
 go build -o registry ./cmd/registry
-bun scripts/cli.ts check \
+bun actions/src/public-action-cli.ts check \
   --registry ./registry --actionlint /path/to/actionlint \
   --artifact /path/to/artifacts/plugin.wasm \
   --fixture /path/to/plugin/installation.ts \
@@ -61,7 +61,7 @@ oras push --oci-layout ./plugin-layout:trial \
   actionlint-provider.json:application/vnd.actionlint.tool-provider.v1+json
 digest="$(oras resolve --oci-layout ./plugin-layout:trial)"
 reference="oci://ghcr.io/owner/plugin@${digest}"
-bun scripts/cli.ts check \
+bun actions/src/public-action-cli.ts check \
   --registry ./registry --actionlint ./actionlint \
   --oci "$reference" --oci-layout ./plugin-layout \
   --fixture ./installation.ts --kind manifest --allow-config-processes \
@@ -116,7 +116,7 @@ analysis, then uses the same probe after cache removal.
 `run` returns stdout; `runResult` also exposes stderr for assertions about expected failures.
 Both check the exit status, defaulting to zero.
 
-Fixtures are trusted publisher code, run in separate child processes. The clean
+Both actions run the shipped `plugin-installation.fixture.ts` suite explicitly with `bun test`. The suite runs the publisher’s trusted fixture hooks in separate child processes. The clean
 environment is not an operating-system sandbox. Do not run an untrusted fixture
 in a privileged publication job. Guest plugins still run through the host's Wasm
 runtime and capability controls.
@@ -146,6 +146,12 @@ change the package bytes without a version bump still test installation and beha
 | `notes-file`             | UTF-8 release notes; defaults to commit subjects since the previous release          |
 | `receipt`                | Publication progress file, default `publication.json`                                |
 | `timeout-seconds`        | Publication wait budget, default 1800                                                |
+
+The root, check and publish actions share the `action/v1` tag. To pin an action,
+resolve the tag with `git ls-remote https://github.com/kjanat/actionlint-registry refs/tags/action/v1`,
+review the commit, and use its full SHA with the comment `# action/v1`. Renovate
+can then track changes to the action ref. The ref covers the action implementations,
+their shared tooling and the plugin records that the check action reads on tag builds.
 
 Use the same reviewed registry revision for both actions. A Wasm publishing job
 needs `contents: write` and `id-token: write`, and must run on the existing release
@@ -190,7 +196,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Build actionlint and the manifest package before these steps.
-      - uses: kjanat/actionlint-registry/check@<reviewed-commit-sha>
+      - uses: kjanat/actionlint-registry/check@<reviewed-commit-sha> # action/v1
         id: candidate
         with:
           artifact: artifacts/plugin-manifest.json
@@ -199,7 +205,7 @@ jobs:
           fixture: test/process-fixture.ts
           allow-config-processes: true
           report: candidate.json
-      - uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha>
+      - uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha> # action/v1
         with:
           directory: artifacts
           asset: plugin-manifest.json
@@ -240,7 +246,7 @@ jobs:
   register:
     runs-on: ubuntu-latest
     steps:
-      - uses: kjanat/actionlint-registry@<reviewed-commit-sha>
+      - uses: kjanat/actionlint-registry@<reviewed-commit-sha> # action/v1
         with:
           oci: oci://ghcr.io/owner/plugin@sha256:<64-lowercase-hex-digest>
           kind: component
@@ -253,12 +259,12 @@ action above performs submission only. To exercise OCI installation and behavior
 use the same pinned reference in the shared check and publish actions:
 
 ```yaml
-- uses: kjanat/actionlint-registry/check@<reviewed-commit-sha>
+- uses: kjanat/actionlint-registry/check@<reviewed-commit-sha> # action/v1
   with:
     oci: ${{ vars.PLUGIN_OCI_REFERENCE }}
     actionlint: bin/actionlint
     fixture: test/installation.ts
-- uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha>
+- uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha> # action/v1
   with:
     oci: ${{ vars.PLUGIN_OCI_REFERENCE }}
     candidate-receipt: candidate.json
@@ -318,7 +324,7 @@ register:
       aud: https://registry.actionlint.kjanat.dev
   script:
     - bun install --cwd registry-client --frozen-lockfile --filter @kjanat-actionlint/registry-tools
-    - bun registry-client/scripts/cli.ts submit
+    - bun registry-client/actions/src/public-action-cli.ts submit
   variables:
     PLUGIN_PROVIDER: gitlab
     PLUGIN_REPOSITORY: $CI_PROJECT_PATH
@@ -332,7 +338,7 @@ register:
 Observe a submission without uploading or submitting again:
 
 ```sh
-bun scripts/cli.ts wait --id SUBMISSION_UUID --sha256 ARTIFACT_SHA256 \
+bun tools/registry-cli/cli.ts wait --id SUBMISSION_UUID --sha256 ARTIFACT_SHA256 \
   --receipt publication.json --timeout-seconds 1800
 ```
 

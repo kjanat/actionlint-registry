@@ -14,7 +14,7 @@ function store(db = new Database(':memory:')): InboxStore {
 	return new InboxStore({
 		query: (sql, ...bindings) => {
 			if (sql.includes('CREATE TABLE')) {
-				db.exec(sql);
+				db.run(sql);
 				return [];
 			}
 			return db.query(sql).all(...bindings);

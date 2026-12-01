@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { executeResult } from '@/scripts/process.ts';
+import { executeResult } from '@/actions/src/process.ts';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = fileURLToPath(new URL('../../../', import.meta.url));
 
 for (const name of ['claim', 'complete', 'recover']) {
 	test(`consume ${name} help includes the runnable command path`, async () => {
 		const { stdout, stderr } = await executeResult(
 			process.execPath,
-			['scripts/cli.ts', 'consume', name, '--help'],
+			['tools/registry-cli/cli.ts', 'consume', name, '--help'],
 			root,
 			{ ...process.env, NO_COLOR: '1' },
 		);
@@ -22,7 +22,7 @@ test('candidate CLI rejects conflicting file and OCI sources before starting a h
 	const { stdout, stderr } = await executeResult(
 		process.execPath,
 		[
-			'scripts/cli.ts',
+			'tools/registry-cli/cli.ts',
 			'check',
 			'--registry',
 			'unused',
@@ -43,7 +43,7 @@ test('OCI publish CLI requires the tested host, fixture and receipt', async () =
 	const { stdout, stderr } = await executeResult(
 		process.execPath,
 		[
-			'scripts/cli.ts',
+			'tools/registry-cli/cli.ts',
 			'publish',
 			'--repository',
 			'owner/plugin',
@@ -64,7 +64,7 @@ test('local OCI layout checks require the intended pinned OCI source', async () 
 	const { stdout, stderr } = await executeResult(
 		process.execPath,
 		[
-			'scripts/cli.ts',
+			'tools/registry-cli/cli.ts',
 			'check',
 			'--registry',
 			'unused',

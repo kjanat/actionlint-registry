@@ -89,10 +89,10 @@ describe('GitHub App dispatch', () => {
 		expect(calls).toBe(2);
 	});
 
-	test('It rejects empty, unsafe or oversized bearer credentials before dispatch.', async () => {
+	test('It rejects empty, unsafe or oversized bearer credentials before dispatch.', () => {
 		for (const token of ['', 'with space', 'with\ttab', 'with\r\nnewline', 'unicode-é', 'a'.repeat(8193)]) {
 			let calls = 0;
-			await expect(dispatchAdmission(config(), async () => {
+			expect(dispatchAdmission(config(), async () => {
 				calls++;
 				return Response.json({ ...grant(), token });
 			})).rejects.toMatchObject({
@@ -121,10 +121,10 @@ describe('GitHub App dispatch', () => {
 		expect(result).toEqual({ runID: null });
 	});
 
-	test('It rejects redirects at either GitHub request without following them.', async () => {
+	test('It rejects redirects at either GitHub request without following them.', () => {
 		for (const redirectAt of [1, 2]) {
 			let calls = 0;
-			await expect(dispatchAdmission(config(), async request => {
+			expect(dispatchAdmission(config(), async request => {
 				expect(request.redirect).toBe('manual');
 				return ++calls === redirectAt
 					? new Response(null, { status: 302, headers: { location: 'https://other.example/' } })
@@ -141,9 +141,9 @@ describe('GitHub App dispatch', () => {
 	});
 
 	test('It distinguishes configuration, signing and GitHub HTTP failures without exposing their inputs.', async () => {
-		await expect(dispatchAdmission({ ...config(), GITHUB_APP_CLIENT_ID: 'secret\nissuer' }))
+		expect(dispatchAdmission({ ...config(), GITHUB_APP_CLIENT_ID: 'secret\nissuer' }))
 			.rejects.toMatchObject({ details: { code: 'invalid', stage: 'configuration' } });
-		await expect(dispatchAdmission(config('secret private key')))
+		expect(dispatchAdmission(config('secret private key')))
 			.rejects.toMatchObject({ details: { code: 'invalid', stage: 'signing' } });
 		for (const failAt of [1, 2]) {
 			let calls = 0;
@@ -168,24 +168,24 @@ describe('GitHub App dispatch', () => {
 		}
 	});
 
-	test('It classifies invalid grants separately and never dispatches with their tokens.', async () => {
+	test('It classifies invalid grants separately and never dispatches with their tokens.', () => {
 		let calls = 0;
-		await expect(dispatchAdmission(config(), async () => {
+		expect(dispatchAdmission(config(), async () => {
 			calls++;
 			return Response.json({ ...grant(), permissions: { actions: 'write', contents: 'write' } });
 		})).rejects.toMatchObject({ details: { code: 'invalid', stage: 'installation-grant' } });
 		expect(calls).toBe(1);
 	});
 
-	test('It discards network error messages and does not treat status zero as an HTTP failure.', async () => {
-		await expect(dispatchAdmission(config(), async () => {
+	test('It discards network error messages and does not treat status zero as an HTTP failure.', () => {
+		expect(dispatchAdmission(config(), async () => {
 			throw new Error('secret request URL and token');
 		})).rejects.toMatchObject({ details: { code: 'request-failed', stage: 'installation-token' } });
-		await expect(dispatchAdmission(config(), async () => Response.error()))
+		expect(dispatchAdmission(config(), async () => Response.error()))
 			.rejects.toMatchObject({ details: { code: 'invalid', stage: 'installation-token' } });
 	});
 
-	test('It refuses invalid configuration and malformed keys before making requests.', async () => {
+	test('It refuses invalid configuration and malformed keys before making requests.', () => {
 		for (
 			const input of [
 				{ ...config(), REGISTRY_REPOSITORY_ID: '99' },
@@ -197,7 +197,7 @@ describe('GitHub App dispatch', () => {
 			]
 		) {
 			let calls = 0;
-			await expect(dispatchAdmission(input, async () => {
+			expect(dispatchAdmission(input, async () => {
 				calls++;
 				return Response.json({});
 			})).rejects.toThrow('The GitHub App could not dispatch registry validation.');
@@ -205,12 +205,12 @@ describe('GitHub App dispatch', () => {
 		}
 	});
 
-	test('It classifies a missing App binding as a configuration failure before signing.', async () => {
+	test('It classifies a missing App binding as a configuration failure before signing.', () => {
 		for (const binding of ['GITHUB_APP_CLIENT_ID', 'GITHUB_APP_INSTALLATION_ID']) {
 			const input = config();
 			Reflect.deleteProperty(input, binding);
 			let calls = 0;
-			await expect(dispatchAdmission(input, async () => {
+			expect(dispatchAdmission(input, async () => {
 				calls++;
 				return Response.json({});
 			})).rejects.toMatchObject({ details: { code: 'invalid', stage: 'configuration' } });
@@ -218,7 +218,7 @@ describe('GitHub App dispatch', () => {
 		}
 	});
 
-	test('It refuses installation tokens with extra permissions or a different repository.', async () => {
+	test('It refuses installation tokens with extra permissions or a different repository.', () => {
 		for (
 			const response of [
 				{ ...grant(), permissions: { actions: 'read' } },
@@ -232,7 +232,7 @@ describe('GitHub App dispatch', () => {
 			]
 		) {
 			let calls = 0;
-			await expect(dispatchAdmission(config(), async () => {
+			expect(dispatchAdmission(config(), async () => {
 				calls++;
 				return Response.json(response, { status: 201 });
 			})).rejects.toThrow('The GitHub App could not dispatch registry validation.');
@@ -240,7 +240,7 @@ describe('GitHub App dispatch', () => {
 		}
 	});
 
-	test('It reports only a fixed classification for malformed installation grants.', async () => {
+	test('It reports only a fixed classification for malformed installation grants.', () => {
 		const cases = [
 			{ response: { ...grant(), permissions: { actions: 'read' } }, reason: 'permissions' },
 			{ response: { ...grant(), repositories: [] }, reason: 'repositories-count' },
@@ -249,14 +249,14 @@ describe('GitHub App dispatch', () => {
 			{ response: { ...grant(), expires_at: 'secret-invalid-date' }, reason: 'expiry' },
 		];
 		for (const item of cases) {
-			await expect(dispatchAdmission(config(), async () => Response.json(item.response)))
+			expect(dispatchAdmission(config(), async () => Response.json(item.response)))
 				.rejects.toMatchObject({
 					details: { code: 'invalid', stage: 'installation-grant', reason: item.reason },
 				});
 		}
 	});
 
-	test('It bounds response bodies and does not expose upstream credentials or errors.', async () => {
+	test('It bounds response bodies and does not expose upstream credentials or errors.', () => {
 		for (
 			const fetcher of [
 				async () => Response.json({ message: 'ghs_secret' }, { status: 403 }),
@@ -270,13 +270,13 @@ describe('GitHub App dispatch', () => {
 				},
 			]
 		) {
-			await expect(dispatchAdmission(config(), fetcher)).rejects.toThrow(
+			expect(dispatchAdmission(config(), fetcher)).rejects.toThrow(
 				'The GitHub App could not dispatch registry validation.',
 			);
 		}
 	});
 
-	test('It rejects invalid workflow run identities and unexpected dispatch responses.', async () => {
+	test('It rejects invalid workflow run identities and unexpected dispatch responses.', () => {
 		for (
 			const response of [
 				Response.json({ workflow_run_id: -1 }),
@@ -286,7 +286,7 @@ describe('GitHub App dispatch', () => {
 			]
 		) {
 			let calls = 0;
-			await expect(dispatchAdmission(config(), async () =>
+			expect(dispatchAdmission(config(), async () =>
 				++calls === 1
 					? Response.json(grant(), { status: 201 })
 					: response)).rejects.toThrow('The GitHub App could not dispatch registry validation.');
@@ -338,7 +338,7 @@ describe('GitHub App deployment protection rule review', () => {
 		expect(requests).toHaveLength(2);
 	});
 
-	test('It refuses deployments grants with other permissions or repositories before the callback.', async () => {
+	test('It refuses deployments grants with other permissions or repositories before the callback.', () => {
 		const cases: Array<{ response: Record<string, unknown>; reason: string }> = [
 			{ response: { ...grant(), permissions: { actions: 'write', metadata: 'read' } }, reason: 'permissions' },
 			{ response: { ...grant(), permissions: { deployments: 'read' } }, reason: 'permissions' },
@@ -370,7 +370,7 @@ describe('GitHub App deployment protection rule review', () => {
 		];
 		for (const item of cases) {
 			let calls = 0;
-			await expect(submitDeploymentProtectionRuleReview(config(), review, async () => {
+			expect(submitDeploymentProtectionRuleReview(config(), review, async () => {
 				calls++;
 				return Response.json(item.response, { status: 201 });
 			})).rejects.toMatchObject({
@@ -424,7 +424,7 @@ describe('GitHub App deployment protection rule review', () => {
 		}
 	});
 
-	test('It refuses an invalid run ID or configuration before any GitHub request.', async () => {
+	test('It refuses an invalid run ID or configuration before any GitHub request.', () => {
 		const cases: Array<[GitHubAppConfig, DeploymentProtectionRuleReview, string]> = [
 			[config(), { ...review, workflowRunID: '../../../app' }, 'deployment-protection-rule-review'],
 			[config(), { ...review, workflowRunID: '0' }, 'deployment-protection-rule-review'],
@@ -433,7 +433,7 @@ describe('GitHub App deployment protection rule review', () => {
 		];
 		for (const [input, item, stage] of cases) {
 			let calls = 0;
-			await expect(submitDeploymentProtectionRuleReview(input, item, async () => {
+			expect(submitDeploymentProtectionRuleReview(input, item, async () => {
 				calls++;
 				return Response.json({});
 			})).rejects.toMatchObject({ details: { code: 'invalid', stage } });

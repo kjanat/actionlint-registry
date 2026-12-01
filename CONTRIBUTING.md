@@ -68,3 +68,10 @@ The package also exposes `bun run deploy` from `worker/` for direct Wrangler use
 
 The Worker uses a custom domain and a SQLite Durable Object. Access through
 workers.dev and preview URLs is disabled. None of the checks requires a development server.
+
+## Version the GitHub Actions
+
+Compatible changes to the public actions on `master` advance the lightweight
+`action/v1` tag automatically. For a breaking change, increment
+`.github/action-major-version` in the same commit as the change. The workflow
+then creates the new major tag and preserves the previous major's target.

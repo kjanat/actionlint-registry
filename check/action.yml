@@ -36,54 +36,43 @@ runs:
   using: composite
   steps:
     - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-      with:
-        go-version-file: ${{ github.action_path }}/../go.mod
-        cache: false
+      with: { go-version-file: "${{ github.action_path }}/../go.mod", cache: false }
     - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-      with:
-        bun-version-file: ${{ github.action_path }}/../package.json
+      with: { bun-version-file: "${{ github.action_path }}/../package.json" }
     - name: Install registry tooling
       shell: bash
-      env:
-        ACTION_PATH: ${{ github.action_path }}
-      run: bun install --cwd "$ACTION_PATH/.." --frozen-lockfile --filter @kjanat-actionlint/registry-tools
+      working-directory: ${{ github.action_path }}/..
+      run: bun install --frozen-lockfile --filter @kjanat-actionlint/registry-tools
     - name: Install and exercise candidate bytes
       id: check
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
-        ARTIFACT: ${{ inputs.artifact }}
-        OCI: ${{ inputs.oci }}
-        OCI_LAYOUT: ${{ inputs.oci-layout }}
-        KIND: ${{ inputs.kind }}
-        ALLOW_CONFIG_PROCESSES: ${{ inputs.allow-config-processes }}
-        ACTIONLINT: ${{ inputs.actionlint }}
-        FIXTURE: ${{ inputs.fixture }}
-        REPORT: ${{ inputs.report }}
+        ACTIONLINT_REGISTRY_ARTIFACT: ${{ inputs.artifact }}
+        ACTIONLINT_REGISTRY_OCI: ${{ inputs.oci }}
+        ACTIONLINT_REGISTRY_OCI_LAYOUT: ${{ inputs.oci-layout }}
+        ACTIONLINT_REGISTRY_KIND: ${{ inputs.kind }}
+        ACTIONLINT_REGISTRY_HOST: ${{ inputs.actionlint }}
+        ACTIONLINT_REGISTRY_FIXTURE: ${{ inputs.fixture }}
+        ACTIONLINT_REGISTRY_CANDIDATE_REPORT: ${{ inputs.report }}
+        ACTIONLINT_REGISTRY_ALLOW_CONFIG_PROCESSES: ${{ case(inputs.allow-config-processes == 'true', 'true', 'false') }}
         REF_TYPE: ${{ github.ref_type }}
       run: |
         tools="$(mktemp -d)"
-        trap 'rm -rf -- "$tools"' EXIT
-        env -u GOROOT go -C "$ACTION_PATH/.." build -o "$tools/registry" ./cmd/registry
-        if [[ -z "$ACTIONLINT" ]]; then
-          ACTIONLINT="${RUNNER_TEMP}/actionlint-registry/actionlint"
-          mkdir -p "${ACTIONLINT%/*}"
-          env -u GOROOT go -C "$ACTION_PATH/../adapters/actionlint" build -trimpath -o "$ACTIONLINT" actionlint.kjanat.dev/v2/cmd/actionlint
+        trap 'rm -rf -- "${tools}"' EXIT
+        env -u GOROOT go -C "${ACTION_PATH}/.." build -o "${tools}/registry" ./cmd/registry
+        if [[ -z "${ACTIONLINT_REGISTRY_HOST}" ]]; then
+          ACTIONLINT_REGISTRY_HOST="${RUNNER_TEMP}/actionlint-registry/actionlint"
+          mkdir -p "${ACTIONLINT_REGISTRY_HOST%/*}"
+          env -u GOROOT go -C "${ACTION_PATH}/../adapters/actionlint" build -trimpath -o "${ACTIONLINT_REGISTRY_HOST}" actionlint.kjanat.dev/v2/cmd/actionlint
         fi
-        printf 'actionlint=%s\n' "$ACTIONLINT" >>"$GITHUB_OUTPUT"
-        store="$ACTION_PATH/../registry/plugins"
-        if [[ "$REF_TYPE" != "tag" ]]; then
-          store="$tools/store"
-          mkdir "$store"
+        printf 'actionlint=%s\n' "${ACTIONLINT_REGISTRY_HOST}" >>"${GITHUB_OUTPUT}"
+        store="${ACTION_PATH}/../registry/plugins"
+        if [[ "${REF_TYPE}" != "tag" ]]; then
+          store="${tools}/store"
+          mkdir "${store}"
         fi
-        consent=()
-        if [[ "$ALLOW_CONFIG_PROCESSES" == "true" ]]; then consent+=(--allow-config-processes); fi
-        kind_args=()
-        if [[ -n "$KIND" ]]; then kind_args+=(--kind "$KIND"); fi
-        layout_args=()
-        if [[ -n "$OCI_LAYOUT" ]]; then layout_args+=(--oci-layout "$OCI_LAYOUT"); fi
-        env -u GOROOT go -C "$ACTION_PATH/../adapters/actionlint" build -trimpath -o "$tools/checker" .
-        bash "$ACTION_PATH/../scripts/validate.sh" bun "$ACTION_PATH/../scripts/cli.ts" check \
-          --registry "$tools/registry" --actionlint "$ACTIONLINT" \
-          --artifact "$ARTIFACT" --oci "$OCI" --fixture "$FIXTURE" \
-          --store "$store" --report "$REPORT" --checker "$tools/checker" "${kind_args[@]}" "${consent[@]}" "${layout_args[@]}"
+        env -u GOROOT go -C "${ACTION_PATH}/../adapters/actionlint" build -trimpath -o "${tools}/checker" .
+        if [[ -z "${ACTIONLINT_REGISTRY_KIND}" ]]; then unset ACTIONLINT_REGISTRY_KIND; fi
+        ACTIONLINT_REGISTRY_EXECUTABLE="${tools}/registry" ACTIONLINT_REGISTRY_STORE="${store}" ACTIONLINT_REGISTRY_CHECKER="${tools}/checker" \
+          bash "${ACTION_PATH}/../scripts/validate.sh" bun "${ACTION_PATH}/../actions/src/public-action-cli.ts" check

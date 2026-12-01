@@ -68,72 +68,46 @@ runs:
       id: host
       if: inputs.actionlint == ''
       shell: bash
-      env:
-        ACTION_PATH: ${{ github.action_path }}
+      env: { ROOT: "${{ github.action_path }}/..", host: "${{ runner.temp }}/actionlint-registry/actionlint" }
       run: |
-        host="${RUNNER_TEMP}/actionlint-registry/actionlint"
-        mkdir -p "${host%/*}"
-        env -u GOROOT go -C "$ACTION_PATH/../adapters/actionlint" build -trimpath -o "$host" actionlint.kjanat.dev/v2/cmd/actionlint
-        printf 'actionlint=%s\n' "$host" >>"$GITHUB_OUTPUT"
+        printf 'actionlint=%s\n' "${host}" >>"${GITHUB_OUTPUT}"; mkdir -p "${host%/*}"
+        env -u GOROOT go -C "${ROOT}/adapters/actionlint" build -trimpath -o "${host}" actionlint.kjanat.dev/v2/cmd/actionlint
     - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       with:
         bun-version-file: ${{ github.action_path }}/../package.json
         no-cache: true
     - name: Install registry tooling
       shell: bash
-      env:
-        ACTION_PATH: ${{ github.action_path }}
-      run: bun install --cwd "$ACTION_PATH/.." --frozen-lockfile --filter @kjanat-actionlint/registry-tools
+      working-directory: ${{ github.action_path }}/..
+      run: bun install --frozen-lockfile --filter @kjanat-actionlint/registry-tools
     - name: Publish verified package and wait for admission
       id: publish
       shell: bash
+      working-directory: ${{ github.action_path }}/..
       env:
-        ACTION_PATH: ${{ github.action_path }}
-        PACKAGE_DIRECTORY: ${{ inputs.directory }}
-        PLUGIN_ASSET: ${{ inputs.asset }}
-        PLUGIN_SHA256: ${{ inputs.sha256 }}
-        PLUGIN_OCI: ${{ inputs.oci }}
-        CANDIDATE_RECEIPT: ${{ inputs.candidate-receipt }}
-        ACTIONLINT: ${{ inputs.actionlint || steps.host.outputs.actionlint }}
-        FIXTURE: ${{ inputs.fixture }}
-        PLUGIN_REPOSITORY: ${{ inputs.repository }}
-        PLUGIN_TAG: ${{ inputs.tag }}
-        PLUGIN_KIND: ${{ inputs.kind }}
-        ALLOW_CONFIG_PROCESSES: ${{ inputs.allow-config-processes }}
-        NOTES_FILE: ${{ inputs.notes-file }}
-        RECEIPT: ${{ inputs.receipt }}
-        TIMEOUT: ${{ inputs.timeout-seconds }}
+        ACTIONLINT_REGISTRY_DIRECTORY: ${{ inputs.directory }}
+        ACTIONLINT_REGISTRY_ASSET: ${{ case(inputs.oci == '', inputs.asset, '') }}
+        ACTIONLINT_REGISTRY_SHA256: ${{ case(inputs.oci == '', inputs.sha256, '') }}
+        ACTIONLINT_REGISTRY_OCI: ${{ inputs.oci }}
+        ACTIONLINT_REGISTRY_CANDIDATE_RECEIPT: ${{ inputs.candidate-receipt }}
+        ACTIONLINT_REGISTRY_HOST: ${{ inputs.actionlint || steps.host.outputs.actionlint }}
+        ACTIONLINT_REGISTRY_FIXTURE: ${{ inputs.fixture }}
+        ACTIONLINT_REGISTRY_REPOSITORY: ${{ inputs.repository }}
+        ACTIONLINT_REGISTRY_TAG: ${{ inputs.tag }}
+        ACTIONLINT_REGISTRY_KIND: ${{ inputs.kind }}
+        ACTIONLINT_REGISTRY_NOTES_FILE: ${{ inputs.notes-file }}
+        ACTIONLINT_REGISTRY_PUBLICATION_RECEIPT: ${{ inputs.receipt }}
+        ACTIONLINT_REGISTRY_TIMEOUT_SECONDS: ${{ inputs.timeout-seconds }}
+        ACTIONLINT_REGISTRY_ALLOW_CONFIG_PROCESSES: ${{ case(inputs.allow-config-processes == 'true', 'true', 'false') }}
         GH_TOKEN: ${{ inputs.github-token }}
-      run: |
-        args=()
-        if [[ -n "$NOTES_FILE" ]]; then args+=(--notes-file "$NOTES_FILE"); fi
-        if [[ "$ALLOW_CONFIG_PROCESSES" == "true" ]]; then args+=(--allow-config-processes); fi
-        if [[ -n "$PLUGIN_OCI" ]]; then
-          bun "$ACTION_PATH/../scripts/cli.ts" publish --oci "$PLUGIN_OCI" \
-            --candidate-receipt "$CANDIDATE_RECEIPT" \
-            --actionlint "$ACTIONLINT" --fixture "$FIXTURE" \
-            --repository "$PLUGIN_REPOSITORY" --tag "$PLUGIN_TAG" --kind "$PLUGIN_KIND" \
-            --receipt "$RECEIPT" --timeout-seconds "$TIMEOUT" "${args[@]}"
-        else
-          bun "$ACTION_PATH/../scripts/cli.ts" publish \
-            --directory "$PACKAGE_DIRECTORY" --asset "$PLUGIN_ASSET" --sha256 "$PLUGIN_SHA256" \
-            --candidate-receipt "$CANDIDATE_RECEIPT" \
-            --actionlint "$ACTIONLINT" --fixture "$FIXTURE" \
-            --repository "$PLUGIN_REPOSITORY" --tag "$PLUGIN_TAG" --kind "$PLUGIN_KIND" \
-            --receipt "$RECEIPT" --timeout-seconds "$TIMEOUT" "${args[@]}"
-        fi
+      run: bun ./actions/src/public-action-cli.ts publish
     - name: Verify published installation and offline behavior
       shell: bash
+      working-directory: ${{ github.action_path }}/..
       env:
-        ACTION_PATH: ${{ github.action_path }}
-        ACTIONLINT: ${{ inputs.actionlint || steps.host.outputs.actionlint }}
-        FIXTURE: ${{ inputs.fixture }}
-        CANDIDATE_RECEIPT: ${{ inputs.candidate-receipt }}
-        RELEASE_TAG: ${{ inputs.tag }}
-        ALLOW_CONFIG_PROCESSES: ${{ inputs.allow-config-processes }}
-      run: |
-        consent=()
-        if [[ "$ALLOW_CONFIG_PROCESSES" == "true" ]]; then consent+=(--allow-config-processes); fi
-        bash "$ACTION_PATH/../scripts/validate.sh" bun "$ACTION_PATH/../scripts/cli.ts" verify-installation \
-          --actionlint "$ACTIONLINT" --fixture "$FIXTURE" \
-          --receipt "$CANDIDATE_RECEIPT" --tag "$RELEASE_TAG" --report installation.json "${consent[@]}"
+        ACTIONLINT_REGISTRY_HOST: ${{ inputs.actionlint || steps.host.outputs.actionlint }}
+        ACTIONLINT_REGISTRY_FIXTURE: ${{ inputs.fixture }}
+        ACTIONLINT_REGISTRY_CANDIDATE_RECEIPT: ${{ inputs.candidate-receipt }}
+        ACTIONLINT_REGISTRY_TAG: ${{ inputs.tag }}
+        ACTIONLINT_REGISTRY_ALLOW_CONFIG_PROCESSES: ${{ case(inputs.allow-config-processes == 'true', 'true', 'false') }}
+      run: bash ./scripts/validate.sh bun ./actions/src/public-action-cli.ts verify-installation

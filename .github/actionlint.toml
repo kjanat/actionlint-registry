@@ -1,0 +1,160 @@
+#:schema https://cdn.jsdelivr.net/gh/kjanat/actionlint@d517adb1a17d8448608ff00dfd968a15180ef569/actionlint.schema.json
+
+plugins = ["github.com/kjanat/actionlint-plugin-shellcheck@v0.3.1", "github.com/kjanat/actionlint-plugin-ruff@v0.4.0"]
+
+[network.metadata-mirrors]
+services                   = ["jsdelivr"]  # Use [] to disable third-party metadata mirrors.
+allow-unknown-repositories = false
+
+[lint]
+enabled      = true
+experimental = true  # Enable nursery rules.
+
+[lint.rules]
+preset  = "recommended"
+disable = []
+
+[lint.rules.conventions]
+forbidden-suppression   = "off"
+job-timeout             = "off"
+missing-action-metadata = "off"
+
+[lint.rules.correctness]
+action-branding          = "on"
+action-input-deprecation = "on"
+action-metadata-read     = "on"
+action-runtime           = "on"
+cache-operation          = "on"
+container-runner         = "on"
+context-availability     = "on"
+deprecated-commands      = "on"
+deprecated-input         = "on"
+empty-job                = "on"
+env-var                  = "on"
+event-payload            = "on"
+events                   = "on"
+executable-bit           = "on"
+expression               = "on"
+expression-call          = "on"
+expression-reference     = "on"
+expression-syntax        = "on"
+expression-type          = "on"
+glob                     = "on"
+id                       = "on"
+if-cond                  = "on"
+inline-suppression       = "on"
+invalid-action-reference = "on"
+invalid-dockerfile       = "on"
+invalid-output-file      = "error"
+job-needs                = "on"
+matrix                   = "on"
+missing-file             = "on"
+missing-local-action     = "on"
+numeric-values           = "on"
+parallel-steps           = "on"
+permissions              = "on"
+required-input           = "on"
+ruff                     = "on"
+runner-label             = "on"
+runner-support           = "warn"
+runtime-lifecycle        = "warn"
+script-interpolation     = "on"
+shell-name               = "on"
+shellcheck               = "on"
+syntax-check             = "on"
+unknown-input            = "on"
+unsound-ternary          = "on"
+unused-suppression       = "info"
+vendor-lock-in           = "on"
+workflow-call            = "on"
+workflow-run-names       = "on"
+
+[lint.rules.security]
+cache-call-unrestricted = "on"
+cache-write-untrusted   = "on"
+credentials             = "on"
+missing-permissions     = "error"
+script-injection        = "on"
+unpinned-reference      = "off"
+
+[lint.rules.suspicious]
+case-insensitive-conditions = "off"
+coercion                    = "off"
+collection-comparison       = "error"
+duplicate-workflow-name     = "warn"
+empty-run                   = "on"
+empty-triggers              = "on"
+errexit-status              = "off"
+join-literal                = "off"
+mixed-type-comparisons      = "off"
+mixed-type-matrix-filters   = "off"
+string-conditions           = "off"
+uncancellable-condition     = "off"
+workflow-command-syntax     = "off"
+
+[tools.ruff]
+enabled        = true
+target-version = "py314"
+select         = ["F", "B", "S"]
+ignore         = []
+
+[tools.shellcheck]
+enabled = true
+
+[tools.shellcheck.config]
+disable           = ["SC2086"]
+enable            = ["check-unassigned-uppercase"]
+shell             = "bash"
+extended-analysis = true
+external-sources  = true
+source-path       = ["${{ gitdir }}"]
+
+[output]
+formats       = ["github", "pretty"]
+log-level     = "info"
+summary       = true
+network-stats = false
+quiet         = false
+
+[files]
+includes = ["**/*.{yml,yaml}"]
+excludes = ["fixtures/**", "generated/**"]
+
+[[ignores]]
+rule   = "shellcheck"
+file   = ".github/workflows/legacy.yml"
+job    = "build"
+step   = "example"
+reason = "Reviewed exception"
+
+[[ignores]]
+rule   = "missing-local-action"
+uses   = "./generated-action"
+reason = "Created by an earlier workflow step"
+
+[[overrides]]
+includes = [".github/workflows/release*.yml"]
+excludes = [".github/workflows/release-preview.yml"]
+
+[overrides.lint.rules.correctness]
+action-branding = "off"
+
+[overrides.tools.ruff]
+ignore = ["F401"]
+
+[local-actions]
+"./generated-action" = "./src/action"
+
+[repository]
+runners                      = ["linux.2xlarge"]
+secrets                      = ["DEPLOY_TOKEN"]
+default-workflow-permissions = "read"
+
+[repository.variables]
+PROVENANCE = "true"
+
+[repository.environments.production]
+secrets = ["DEPLOY_TOKEN"]
+
+[repository.environments.production.variables]
+STAGE = "production"

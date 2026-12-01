@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { waitForCatalogueRelease } from '@/scripts/catalogue-visibility.ts';
-import { HTTPError } from '@/scripts/http.ts';
+import { waitForCatalogueRelease } from '@/actions/src/catalogue-visibility.ts';
+import { HTTPError } from '@/actions/src/http.ts';
 
 test('waits for the package and exact release in its production manifest', async () => {
 	const name = 'github.com/owner/repo/plugin';

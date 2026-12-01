@@ -1,3 +1,6 @@
 #:schema tombi://www.schemastore.org/tombi.json
 
-extends = ["https://raw.githubusercontent.com/kjanat/kjanat/refs/heads/master/configs/tombi.toml"]
+extends = [
+  "https://plugins.actionlint.kjanat.dev/tombi.toml",
+  "https://raw.githubusercontent.com/kjanat/kjanat/refs/heads/master/configs/tombi.toml",
+]

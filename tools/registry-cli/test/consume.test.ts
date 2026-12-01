@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { claim, complete, recover } from '@/scripts/consume.ts';
+import { claim, complete, recover } from '@/tools/registry-cli/consume.ts';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const leaseID = '00000000-0000-4000-8000-000000000002';

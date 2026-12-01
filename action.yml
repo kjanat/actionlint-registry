@@ -33,14 +33,13 @@ runs:
         no-cache: true
     - name: Install registry tooling
       shell: bash
-      env:
-        ACTION_PATH: ${{ github.action_path }}
-      run: bun install --cwd "$ACTION_PATH" --frozen-lockfile --filter @kjanat-actionlint/registry-tools
+      working-directory: ${{ github.action_path }}
+      run: bun install --frozen-lockfile --filter @kjanat-actionlint/registry-tools
     - name: Submit release metadata with OIDC
       id: submit
       shell: bash
+      working-directory: ${{ github.action_path }}
       env:
-        ACTION_PATH: ${{ github.action_path }}
         PLUGIN_PROVIDER: github
         PLUGIN_REPOSITORY: ${{ inputs.repository }}
         PLUGIN_TAG: ${{ inputs.tag }}
@@ -48,4 +47,4 @@ runs:
         PLUGIN_SHA256: ${{ inputs.sha256 }}
         PLUGIN_OCI: ${{ inputs.oci }}
         PLUGIN_KIND: ${{ inputs.kind }}
-      run: bun "$ACTION_PATH/scripts/cli.ts" submit
+      run: bun ./actions/src/public-action-cli.ts submit

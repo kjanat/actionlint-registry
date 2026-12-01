@@ -1,6 +1,6 @@
 import { mkdir, open, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { oidcToken, output, parseJSON, requestJSON, uuidValue } from '@/scripts/http.ts';
+import { oidcToken, output, parseJSON, requestJSON, uuidValue } from '@/actions/src/http.ts';
 
 const origin = 'https://registry.actionlint.kjanat.dev';
 const leaseLimit = 1024;

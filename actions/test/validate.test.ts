@@ -11,7 +11,7 @@ test('validator logs cannot execute workflow commands, and logging resumes after
 		const result = spawnSync(
 			'bash',
 			[
-				fileURLToPath(new URL('./validate.sh', import.meta.url)).replaceAll(
+				fileURLToPath(new URL('../../scripts/validate.sh', import.meta.url)).replaceAll(
 					'\\',
 					'/',
 				),

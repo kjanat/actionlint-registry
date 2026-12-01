@@ -10,7 +10,7 @@ const ociReferencePattern =
 	/^oci:\/\/[a-z0-9]+(?:[.-][a-z0-9]+)*(?::([0-9]{1,5}))?(?:\/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)+@sha256:[a-f0-9]{64}$/u;
 const identifierPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-import { HTTPClient, HTTPError, oidcToken, output, requestJSON, TransportError } from '@/scripts/http.ts';
+import { HTTPClient, HTTPError, oidcToken, output, requestJSON, TransportError } from '@/actions/src/http.ts';
 
 export interface PackageFile {
 	name: string;

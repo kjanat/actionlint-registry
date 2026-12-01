@@ -127,9 +127,9 @@ test('a rebuild refuses a nonempty output after a plugin is removed', async () =
 	await buildSite(source, destination);
 	const empty = await createExport([]);
 	await writeFile(join(source, 'index.json'), await readFile(join(empty, 'index.json')));
-	await expect(buildSite(source, destination)).rejects.toThrow('empty directory');
+	expect(buildSite(source, destination)).rejects.toThrow('empty directory');
 	expect(await readFile(join(destination, 'index.html'), 'utf8')).toContain('Removed');
-	await expect(buildSite(destination, destination)).rejects.toThrow('regenerate the registry export');
+	expect(buildSite(destination, destination)).rejects.toThrow('regenerate the registry export');
 	const rebuilt = join(empty, 'website');
 	expect(await buildSite(empty, rebuilt)).toBe(0);
 	expect(await Bun.file(join(rebuilt, 'index.html')).text()).not.toContain('Removed');
@@ -153,7 +153,7 @@ test('an existing file stops the in-place build and rolls back its new files', a
 	const conflict = join(sort, 'updated');
 	await writeFile(conflict, 'user file');
 	const before = (await readdir(directory, { recursive: true })).sort();
-	await expect(buildSite(directory, directory)).rejects.toThrow();
+	expect(buildSite(directory, directory)).rejects.toThrow();
 	expect((await readdir(directory, { recursive: true })).sort()).toEqual(before);
 	expect(await readFile(conflict, 'utf8')).toBe('user file');
 });
@@ -165,7 +165,7 @@ test('the builder copies only regular files listed in the export manifest', asyn
 	const marker = join(source, '.registry-export-files.json');
 	await writeFile(marker, JSON.stringify(paths));
 	await writeFile(join(source, 'notes.json'), '{}');
-	await expect(buildSite(source, source)).rejects.toThrow('Unmanaged entry');
+	expect(buildSite(source, source)).rejects.toThrow('Unmanaged entry');
 	const output = join(source, 'website');
 	await buildSite(source, output);
 	expect(await Bun.file(join(output, 'notes.json')).exists()).toBe(false);
@@ -174,16 +174,16 @@ test('the builder copies only regular files listed in the export manifest', asyn
 
 	const empty = await createExport([]);
 	await writeFile(marker, JSON.stringify([...paths, '../index.json']));
-	await expect(buildSite(source, join(empty, 'website'))).rejects.toThrow();
+	expect(buildSite(source, join(empty, 'website'))).rejects.toThrow();
 	await unlink(join(source, 'downloads.json'));
 	await symlink(join(source, 'notes.json'), join(source, 'downloads.json'));
 	await writeFile(marker, JSON.stringify(paths));
-	await expect(buildSite(source, join(empty, 'website'))).rejects.toThrow('missing or non-regular files');
+	expect(buildSite(source, join(empty, 'website'))).rejects.toThrow('missing or non-regular files');
 	await unlink(join(source, 'downloads.json'));
 	await writeFile(join(source, 'downloads.json'), '{}');
 	await symlink(empty, join(source, 'schemas'), 'dir');
 	await writeFile(marker, JSON.stringify([...paths, 'schemas/index.json']));
-	await expect(buildSite(source, join(empty, 'website'))).rejects.toThrow('missing or non-regular files');
+	expect(buildSite(source, join(empty, 'website'))).rejects.toThrow('missing or non-regular files');
 });
 
 test('an in-place build lists legacy export files and leaves private JSON out', async () => {

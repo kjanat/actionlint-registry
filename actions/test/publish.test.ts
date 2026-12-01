@@ -5,15 +5,15 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { HTTPClient, HTTPError } from '@/scripts/http.ts';
+import { HTTPClient, HTTPError } from '@/actions/src/http.ts';
 import {
 	GitHubPublisher,
 	publishOCI,
 	verifyCandidateReceipt,
 	verifyPackage,
 	waitForPublication,
-} from '@/scripts/publish.ts';
-import type { Submission } from '@/scripts/publish.ts';
+} from '@/actions/src/publish.ts';
+import type { Submission } from '@/actions/src/publish.ts';
 
 const identifier = '12345678-1234-4234-8234-123456789abc';
 const checksum = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');

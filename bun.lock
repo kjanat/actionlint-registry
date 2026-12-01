@@ -8,6 +8,7 @@
         "@kjanat/dreamcli": "catalog:",
       },
       "devDependencies": {
+        "@types/bun": "catalog:",
         "@types/node": "catalog:",
         "typescript": "catalog:",
         "yaml-schema-lint": "2.1.0",
