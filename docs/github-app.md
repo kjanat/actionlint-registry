@@ -74,24 +74,19 @@ After installing the App and configuring both sets of credentials, dispatch the
 admission workflow through the Worker. Confirm that GitHub attributes the run to
 the registry App and that the workflow can claim a request using its OIDC token.
 
-For a complete publication test, submit an actual released plugin with valid
-embedded metadata. Verify that the accepted record is committed by
-`actionlint-plugin-registry[bot]`, that GitHub Pages publishes the record, and that
-the request becomes `published` only after deployment succeeds. A successful
-workflow dispatch alone does not verify publication.
-
-The admission workflow invokes Pages explicitly. The standalone Pages workflow
-skips push events from `actionlint-plugin-registry[bot]`, avoiding a second
-deployment for the same App commit. Maintainer pushes still deploy, including
-changes limited to registry records. Explicit calls from admission and manual
-deployments remain enabled.
+For a complete publication test, submit a released plugin with valid embedded
+metadata. Confirm that the registry bot pushes its records to `master` and that
+the request becomes `published`. This status means the accepted records are in
+git. Each push to `master` independently triggers the Publish registry workflow
+to deploy Pages and publish a GHCR snapshot. A failed deployment appears in
+that workflow, and the next scheduled run rebuilds the current registry.
 
 Admission reads the current `registry/plugins` registrations and writes only the
 new record to `candidate/plugins`. Publication checks that delta against the
 latest checkout before committing. An identity or immutable-version conflict
 rejects the submission with a report linked to its validator run.
 
-When a build, upload, commit or deployment fails, the recovery job returns the
+When a build, upload, commit or completion fails, the recovery job returns the
 claim for retry after 60 seconds, then 120 seconds on the next failure. Three
 failed attempts end in `failed`; a fresh authenticated submission of the same
 metadata starts another bounded attempt sequence. Cleanup requires the exact

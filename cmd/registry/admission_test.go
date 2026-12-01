@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -196,6 +197,31 @@ func TestAdmissionDeltaAndPublicationConflict(t *testing.T) {
 	if stored, err := (registry.EvidenceStore{Directory: filepath.Join(published, "compatibility")}).Load(merged); err != nil || len(stored) != 1 || stored[0].Report.RunnerAsOf != admitted[0].Report.RunnerAsOf {
 		t.Fatalf("merge did not publish the admission evidence: %+v, %v", stored, err)
 	}
+	t.Run("retry after records reached master", func(t *testing.T) {
+		git := func(args ...string) {
+			t.Helper()
+			cmd := exec.Command("git", args...)
+			cmd.Dir = published
+			if output, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %s: %v", args, output, err)
+			}
+		}
+		git("init", "--quiet")
+		git("add", ".")
+		git("-c", "user.name=Registry", "-c", "user.email=registry@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "Publish accepted records")
+		retryCandidate := filepath.Join(root, "retry")
+		if err := run(t.Context(), []string{"admit", "--receipt", receiptPath, "--store", filepath.Join(published, "plugins"),
+			"--candidate", filepath.Join(retryCandidate, "plugins"), "--compatibility", filepath.Join(retryCandidate, "compatibility"),
+			"--checker", filepath.Join(root, "registry-checker")}); err != nil {
+			t.Fatal(err)
+		}
+		if err := run(t.Context(), []string{"merge", "--store", filepath.Join(published, "plugins"), "--candidate", filepath.Join(retryCandidate, "plugins"),
+			"--compatibility", filepath.Join(published, "compatibility"), "--candidate-compatibility", filepath.Join(retryCandidate, "compatibility")}); err != nil {
+			t.Fatal(err)
+		}
+		git("add", ".")
+		git("diff", "--cached", "--quiet")
+	})
 	conflict := candidate.Entries[0]
 	conflict.AssetID++
 	if err = (registry.Store{Directory: storePath}).Merge(registry.Index{SchemaVersion: 1, Entries: []registry.Entry{conflict}}); err != nil {
@@ -438,5 +464,59 @@ func TestCheckOfUnpublishedOCIChecksEveryPlatformLayer(t *testing.T) {
 	}
 	if err = run(t.Context(), []string{"check", "--store", store, "--checker", checker, "--artifact", checker, "--oci-layout", layout}); err == nil || !strings.Contains(err.Error(), "oci://") {
 		t.Fatalf("--oci-layout with a local file: %v", err)
+	}
+}
+
+func TestAdmissionCompletesIndependentlyOfDeployment(t *testing.T) {
+	type workflowJob struct {
+		Needs    yaml.Node
+		If, Uses string
+		Steps    []struct{ Run string }
+	}
+	type workflowDefinition struct {
+		Jobs map[string]workflowJob
+		On   struct {
+			Push     struct{ Branches []string }
+			Schedule []struct{ Cron string }
+		}
+		Concurrency struct{ Group string }
+	}
+	readWorkflow := func(name string) workflowDefinition {
+		t.Helper()
+		data, err := os.ReadFile("../../.github/workflows/" + name + ".yml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var workflow workflowDefinition
+		if err := yaml.Unmarshal(data, &workflow); err != nil {
+			t.Fatal(err)
+		}
+		return workflow
+	}
+	admission := readWorkflow("admission")
+	pages := readWorkflow("pages")
+	if !slices.Equal(pages.On.Push.Branches, []string{"master"}) || len(pages.On.Schedule) == 0 || pages.Jobs["build"].If != "" || pages.Concurrency.Group == admission.Concurrency.Group {
+		t.Fatal("master pushes and scheduled repairs must deploy independently of admission")
+	}
+	complete := admission.Jobs["complete"]
+	if complete.Needs.Value != "publish" || !slices.ContainsFunc(complete.Steps, func(step struct{ Run string }) bool {
+		return strings.Contains(step.Run, "consume complete") && strings.Contains(step.Run, "--status published")
+	}) {
+		t.Fatal("a successful publish must complete the lease independently of Pages")
+	}
+	recoverJob := admission.Jobs["recover"]
+	var recoveryDependencies []string
+	if err := recoverJob.Needs.Decode(&recoveryDependencies); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(recoveryDependencies, []string{"validate", "publish", "complete"}) || !strings.Contains(recoverJob.If, "needs.complete.result != 'success'") {
+		t.Fatal("deployment failure must not retry a published submission")
+	}
+	for _, writer := range []string{"admission", "status", "compatibility"} {
+		for _, job := range readWorkflow(writer).Jobs {
+			if strings.Contains(job.Uses, "/pages.yml") {
+				t.Fatalf("%s still waits for Pages", writer)
+			}
+		}
 	}
 }

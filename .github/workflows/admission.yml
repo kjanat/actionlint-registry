@@ -173,19 +173,9 @@ jobs:
             git commit -m "chore(registry): accept ${releases// /, }"
             git push origin HEAD:refs/heads/master
           fi
-  pages:
-    needs: publish
-    permissions:
-      contents: read
-      packages: write
-      pages: write
-      id-token: write
-    # Data-only App pushes skip Pages; this call keeps deployment tied to completion.
-    uses: $/.github/workflows/pages.yml
-    secrets: { REGISTRY_APP_PRIVATE_KEY: "${{ secrets.REGISTRY_APP_PRIVATE_KEY }}" }
 
   complete:
-    needs: pages
+    needs: publish
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -202,14 +192,13 @@ jobs:
         with: { no-cache: true }
       - name: Install registry tooling
         run: bun install --frozen-lockfile
-      # Published means the accepted record reached Pages, not merely a Git commit.
       - name: Complete published submission
         run: bun scripts/cli.ts consume complete
           --lease accepted/handoff/lease.json
           --status published
 
   recover:
-    needs: [validate, publish, pages, complete]
+    needs: [validate, publish, complete]
     if: always() && needs.validate.outputs.claimed == 'true' && needs.complete.result != 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5

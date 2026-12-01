@@ -168,8 +168,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions: { contents: read }
-    outputs:
-      changed: ${{ steps.import.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { ref: refs/heads/master, persist-credentials: false }
@@ -225,11 +223,3 @@ jobs:
           gh auth setup-git
           git commit -m 'chore(registry): publish compatibility observations'
           git push origin HEAD:refs/heads/master
-
-  pages:
-    needs: publish
-    if: "!cancelled() && needs.publish.result == 'success' && needs.publish.outputs.changed == 'true'"
-    permissions: { contents: read, packages: write, pages: write, id-token: write }
-    uses: $/.github/workflows/pages.yml
-    with: { registry-publication: true }
-    secrets: { REGISTRY_APP_PRIVATE_KEY: "${{ secrets.REGISTRY_APP_PRIVATE_KEY }}" }
