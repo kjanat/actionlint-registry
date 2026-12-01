@@ -92,10 +92,12 @@ describe('GitHub App dispatch', () => {
 	test('It rejects empty, unsafe or oversized bearer credentials before dispatch.', () => {
 		for (const token of ['', 'with space', 'with\ttab', 'with\r\nnewline', 'unicode-é', 'a'.repeat(8193)]) {
 			let calls = 0;
-			expect(dispatchAdmission(config(), async () => {
-				calls++;
-				return Response.json({ ...grant(), token });
-			})).rejects.toMatchObject({
+			expect(
+				dispatchAdmission(config(), async () => {
+					calls++;
+					return Response.json({ ...grant(), token });
+				}),
+			).rejects.toMatchObject({
 				details: { code: 'invalid', stage: 'installation-grant', reason: 'token-format' },
 			});
 			expect(calls).toBe(1);
@@ -124,12 +126,14 @@ describe('GitHub App dispatch', () => {
 	test('It rejects redirects at either GitHub request without following them.', () => {
 		for (const redirectAt of [1, 2]) {
 			let calls = 0;
-			expect(dispatchAdmission(config(), async request => {
-				expect(request.redirect).toBe('manual');
-				return ++calls === redirectAt
-					? new Response(null, { status: 302, headers: { location: 'https://other.example/' } })
-					: Response.json(grant(), { status: 201 });
-			})).rejects.toMatchObject({
+			expect(
+				dispatchAdmission(config(), async request => {
+					expect(request.redirect).toBe('manual');
+					return ++calls === redirectAt
+						? new Response(null, { status: 302, headers: { location: 'https://other.example/' } })
+						: Response.json(grant(), { status: 201 });
+				}),
+			).rejects.toMatchObject({
 				details: {
 					code: 'http-error',
 					stage: redirectAt === 1 ? 'installation-token' : 'workflow-dispatch',
@@ -170,17 +174,21 @@ describe('GitHub App dispatch', () => {
 
 	test('It classifies invalid grants separately and never dispatches with their tokens.', () => {
 		let calls = 0;
-		expect(dispatchAdmission(config(), async () => {
-			calls++;
-			return Response.json({ ...grant(), permissions: { actions: 'write', contents: 'write' } });
-		})).rejects.toMatchObject({ details: { code: 'invalid', stage: 'installation-grant' } });
+		expect(
+			dispatchAdmission(config(), async () => {
+				calls++;
+				return Response.json({ ...grant(), permissions: { actions: 'write', contents: 'write' } });
+			}),
+		).rejects.toMatchObject({ details: { code: 'invalid', stage: 'installation-grant' } });
 		expect(calls).toBe(1);
 	});
 
 	test('It discards network error messages and does not treat status zero as an HTTP failure.', () => {
-		expect(dispatchAdmission(config(), async () => {
-			throw new Error('secret request URL and token');
-		})).rejects.toMatchObject({ details: { code: 'request-failed', stage: 'installation-token' } });
+		expect(
+			dispatchAdmission(config(), async () => {
+				throw new Error('secret request URL and token');
+			}),
+		).rejects.toMatchObject({ details: { code: 'request-failed', stage: 'installation-token' } });
 		expect(dispatchAdmission(config(), async () => Response.error()))
 			.rejects.toMatchObject({ details: { code: 'invalid', stage: 'installation-token' } });
 	});
@@ -197,10 +205,12 @@ describe('GitHub App dispatch', () => {
 			]
 		) {
 			let calls = 0;
-			expect(dispatchAdmission(input, async () => {
-				calls++;
-				return Response.json({});
-			})).rejects.toThrow('The GitHub App could not dispatch registry validation.');
+			expect(
+				dispatchAdmission(input, async () => {
+					calls++;
+					return Response.json({});
+				}),
+			).rejects.toThrow('The GitHub App could not dispatch registry validation.');
 			expect(calls).toBe(0);
 		}
 	});
@@ -210,10 +220,12 @@ describe('GitHub App dispatch', () => {
 			const input = config();
 			Reflect.deleteProperty(input, binding);
 			let calls = 0;
-			expect(dispatchAdmission(input, async () => {
-				calls++;
-				return Response.json({});
-			})).rejects.toMatchObject({ details: { code: 'invalid', stage: 'configuration' } });
+			expect(
+				dispatchAdmission(input, async () => {
+					calls++;
+					return Response.json({});
+				}),
+			).rejects.toMatchObject({ details: { code: 'invalid', stage: 'configuration' } });
 			expect(calls).toBe(0);
 		}
 	});
@@ -232,10 +244,12 @@ describe('GitHub App dispatch', () => {
 			]
 		) {
 			let calls = 0;
-			expect(dispatchAdmission(config(), async () => {
-				calls++;
-				return Response.json(response, { status: 201 });
-			})).rejects.toThrow('The GitHub App could not dispatch registry validation.');
+			expect(
+				dispatchAdmission(config(), async () => {
+					calls++;
+					return Response.json(response, { status: 201 });
+				}),
+			).rejects.toThrow('The GitHub App could not dispatch registry validation.');
 			expect(calls).toBe(1);
 		}
 	});
@@ -286,10 +300,12 @@ describe('GitHub App dispatch', () => {
 			]
 		) {
 			let calls = 0;
-			expect(dispatchAdmission(config(), async () =>
-				++calls === 1
-					? Response.json(grant(), { status: 201 })
-					: response)).rejects.toThrow('The GitHub App could not dispatch registry validation.');
+			expect(
+				dispatchAdmission(config(), async () =>
+					++calls === 1
+						? Response.json(grant(), { status: 201 })
+						: response),
+			).rejects.toThrow('The GitHub App could not dispatch registry validation.');
 		}
 	});
 });
@@ -370,10 +386,12 @@ describe('GitHub App deployment protection rule review', () => {
 		];
 		for (const item of cases) {
 			let calls = 0;
-			expect(submitDeploymentProtectionRuleReview(config(), review, async () => {
-				calls++;
-				return Response.json(item.response, { status: 201 });
-			})).rejects.toMatchObject({
+			expect(
+				submitDeploymentProtectionRuleReview(config(), review, async () => {
+					calls++;
+					return Response.json(item.response, { status: 201 });
+				}),
+			).rejects.toMatchObject({
 				details: { code: 'invalid', stage: 'installation-grant', reason: item.reason },
 			});
 			expect(calls).toBe(1);
@@ -433,10 +451,12 @@ describe('GitHub App deployment protection rule review', () => {
 		];
 		for (const [input, item, stage] of cases) {
 			let calls = 0;
-			expect(submitDeploymentProtectionRuleReview(input, item, async () => {
-				calls++;
-				return Response.json({});
-			})).rejects.toMatchObject({ details: { code: 'invalid', stage } });
+			expect(
+				submitDeploymentProtectionRuleReview(input, item, async () => {
+					calls++;
+					return Response.json({});
+				}),
+			).rejects.toMatchObject({ details: { code: 'invalid', stage } });
 			expect(calls).toBe(0);
 		}
 	});

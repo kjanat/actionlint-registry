@@ -2,11 +2,11 @@ import { describe, expect, test } from 'bun:test';
 import type { JWTPayload, JWTVerifyGetKey } from 'jose';
 import { generateKeyPair, SignJWT } from 'jose';
 import { consumer, githubIssuer, gitlabIssuer, publisher, verify } from '#auth';
-import { errorResponse } from '#http';
-import { gitDiscovery, gitHead, packet } from './git-protocol-fixture';
 import { resolvePublisherDefaultBranch } from '#github-publisher-repository';
+import { errorResponse } from '#http';
 import type { AuthErrorCode } from '#model';
 import { HttpError, submission } from '#model';
+import { gitDiscovery, gitHead, packet } from './git-protocol-fixture';
 
 const origin = 'https://registry.actionlint.kjanat.dev';
 const s = submission({
@@ -87,7 +87,11 @@ test('default branch authorization preserves workflow identity and skips lookup 
 		{ event_name: 'pull_request_target' },
 	]) {
 		expect(
-			publisher({ ...defaultBranchClaims, ...patch }, s, identity => resolvePublisherDefaultBranch(identity, lookup)),
+			publisher(
+				{ ...defaultBranchClaims, ...patch },
+				s,
+				identity => resolvePublisherDefaultBranch(identity, lookup),
+			),
 		).rejects.toThrow();
 	}
 });
@@ -102,14 +106,20 @@ test('default branch lookup rejects unavailable or inconsistent repository evide
 	];
 	for (const response of responses) {
 		expect(
-			publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async () => response)),
+			publisher(
+				defaultBranchClaims,
+				s,
+				identity => resolvePublisherDefaultBranch(identity, async () => response),
+			),
 		).rejects.toThrow(
 			'The publisher repository default branch could not be verified.',
 		);
 	}
-	expect(publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async () => {
-		throw new Error('upstream-secret');
-	}))).rejects.toThrow('The publisher repository default branch could not be verified.');
+	expect(
+		publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async () => {
+			throw new Error('upstream-secret');
+		})),
+	).rejects.toThrow('The publisher repository default branch could not be verified.');
 });
 
 test('Git HEAD must advertise a branch symref', () => {
@@ -180,36 +190,44 @@ test('Git protocol v0 resolves the HEAD branch without listing objects', async (
 
 test('Git response limits apply to the ls-refs response and cancel oversized streams', () => {
 	let cancelled = false;
-	expect(publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async request => {
-		if (request.method === 'GET') {
-			return new Response(gitDiscovery, { headers: { 'content-type': 'application/x-git-upload-pack-advertisement' } });
-		}
-		return new Response(
-			new ReadableStream<Uint8Array>({
-				pull(controller) {
-					controller.enqueue(new Uint8Array(65537));
-				},
-				cancel() {
-					cancelled = true;
-				},
-			}),
-			{ headers: { 'content-type': 'application/x-git-upload-pack-result' } },
-		);
-	}))).rejects.toThrow('The publisher repository default branch could not be verified.');
+	expect(
+		publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async request => {
+			if (request.method === 'GET') {
+				return new Response(gitDiscovery, {
+					headers: { 'content-type': 'application/x-git-upload-pack-advertisement' },
+				});
+			}
+			return new Response(
+				new ReadableStream<Uint8Array>({
+					pull(controller) {
+						controller.enqueue(new Uint8Array(65537));
+					},
+					cancel() {
+						cancelled = true;
+					},
+				}),
+				{ headers: { 'content-type': 'application/x-git-upload-pack-result' } },
+			);
+		})),
+	).rejects.toThrow('The publisher repository default branch could not be verified.');
 	expect(cancelled).toBe(true);
 });
 
 test('Git discovery and ls-refs share a bounded abort signal', () => {
 	let discoverySignal: AbortSignal | undefined;
-	expect(publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async request => {
-		if (request.method === 'GET') {
-			discoverySignal = request.signal;
-			return new Response(gitDiscovery, { headers: { 'content-type': 'application/x-git-upload-pack-advertisement' } });
-		}
-		return await new Promise<Response>((_resolve, reject) => {
-			request.signal.addEventListener('abort', () => reject(new Error('private upstream timeout')), { once: true });
-		});
-	}))).rejects.toThrow('The publisher repository default branch could not be verified.');
+	expect(
+		publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async request => {
+			if (request.method === 'GET') {
+				discoverySignal = request.signal;
+				return new Response(gitDiscovery, {
+					headers: { 'content-type': 'application/x-git-upload-pack-advertisement' },
+				});
+			}
+			return await new Promise<Response>((_resolve, reject) => {
+				request.signal.addEventListener('abort', () => reject(new Error('private upstream timeout')), { once: true });
+			});
+		})),
+	).rejects.toThrow('The publisher repository default branch could not be verified.');
 	expect(discoverySignal?.aborted).toBe(true);
 }, 10000);
 
@@ -274,9 +292,7 @@ describe('publisher claims', () => {
 			const patch of [
 				{ pipeline_source: 'merge_request_event' },
 				{ job_project_id: '99' },
-				{
-					ci_config_ref_uri: null,
-				},
+				{ ci_config_ref_uri: null },
 				{ ci_config_sha: 'b'.repeat(40) },
 			]
 		) {
@@ -312,9 +328,7 @@ describe('publisher claims', () => {
 				{ repository_id: '11' },
 				{ event_name: 'push' },
 				{ ref: 'refs/heads/main' },
-				{
-					workflow_ref: 'attacker/workflow',
-				},
+				{ workflow_ref: 'attacker/workflow' },
 			]
 		) {
 			expect(() => consumer({ ...claims, ...patch }, policy)).toThrow();

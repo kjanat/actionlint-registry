@@ -1,3 +1,4 @@
+#:schema https://mise.jdx.dev/schema/mise.json
 #:tombi toml-version = "v1.1.0"
 
 [tools]
@@ -16,6 +17,12 @@ actionlint    = {
   depends           = ["rshellcheck"],
 }
 
+[env]
+_.path = [
+  "{{config_root}}/node_modules/.bin",
+  "{{config_root}}/worker/node_modules/.bin",
+]
+
 [tool_alias]
 actionlint  = "npm:https://pkg.pr.new/kjanat/actionlint/@kjanat/actionlint@master"
 kprint      = "github:kjanat/kprint"
@@ -29,19 +36,12 @@ idiomatic_version_file_enable_tools = ["node", "bun", "go"]
 [wrappers]
 kfmt = { command = "kprint", args = ["fmt"] }
 
-[wrappers.wrangler]
-command = "run"
-args    = ["wrangler"]
-env     = { RUNNER_DIR = "worker" }
-
-[wrappers.biome]
-command = "run"
-args    = ["biome"]
-env     = { RUNNER_DIR = "worker" }
-
 [tasks.format]
-alias = ["kfmt", "fmt", "f"]
+alias = ["fmt", "f"]
 run   = "kprint fmt"
+
+[tasks.biome_fix]
+run = "biome check --write"
 
 [tasks.setup]
 description = "Install project dependencies."

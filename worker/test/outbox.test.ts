@@ -69,13 +69,15 @@ test('a persisted alarm precedes acceptance; alarm failure leaves no submission'
 		},
 	);
 	expect(events).toEqual(['alarm', 'submit']);
-	expect(submitWithWakeup(
-		async () => {
-			throw new Error('The alarm could not be persisted.');
-		},
-		100,
-		() => inbox.submit({ ...input, tag: 'v2' }, { ...auth, jti: 'two' }, 'two', 100),
-	)).rejects.toThrow('alarm');
+	expect(
+		submitWithWakeup(
+			async () => {
+				throw new Error('The alarm could not be persisted.');
+			},
+			100,
+			() => inbox.submit({ ...input, tag: 'v2' }, { ...auth, jti: 'two' }, 'two', 100),
+		),
+	).rejects.toThrow('alarm');
 	expect(database.query('SELECT id FROM submissions').all()).toHaveLength(1);
 });
 
@@ -195,11 +197,13 @@ test('failed dispatch reserves exponential backoff before network and stops afte
 test('an alarm failure does not consume a dispatch attempt', () => {
 	const { inbox, outbox, database } = fixture();
 	inbox.submit(input, auth, 'hash', 100);
-	expect(dispatchNotification(outbox, async () => {
-		throw new Error('The alarm could not be persisted.');
-	}, async () => {
-		throw new Error('Dispatch must not run.');
-	}, 100)).rejects.toThrow('alarm');
+	expect(
+		dispatchNotification(outbox, async () => {
+			throw new Error('The alarm could not be persisted.');
+		}, async () => {
+			throw new Error('Dispatch must not run.');
+		}, 100),
+	).rejects.toThrow('alarm');
 	expect(database.query('SELECT attempts FROM dispatch_outbox').all()).toEqual([{ attempts: 0 }]);
 });
 
