@@ -2,7 +2,7 @@
 #:tombi toml-version = "v1.1.0"
 
 [tools]
-node          = "26.13.1"
+node          = "26.14.0"
 bun           = "1.4.5"
 golangci-lint = "2.15.0"
 tombi         = "1.11.3"
