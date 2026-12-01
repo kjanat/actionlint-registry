@@ -4,8 +4,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkCandidate, checkPublished } from '@/scripts/check.ts';
-import { cleanEnvironment, execute, object } from '@/scripts/process.ts';
+import { checkCandidate, checkPublished } from '@/actions/src/check.ts';
+import { cleanEnvironment, execute, object } from '@/actions/src/process.ts';
 
 for (const local of [false, true]) {
 	test(`OCI rehearsal ${local ? 'from a local layout stays offline' : 'limits network to acquisition'} and binds the root`, () =>

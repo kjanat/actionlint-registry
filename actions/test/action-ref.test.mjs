@@ -13,7 +13,7 @@ function publishes(path) {
 }
 
 test('action filters cover the public CLI dependency graph and exclude registry maintenance', async () => {
-	const files = new Set(['scripts/public-action-cli.ts']);
+	const files = new Set(['actions/src/public-action-cli.ts']);
 	const parser = new Bun.Transpiler({ loader: 'ts' });
 	for (const file of files) {
 		assert.ok(publishes(file), file);
@@ -21,10 +21,10 @@ test('action filters cover the public CLI dependency graph and exclude registry 
 		for (const { path } of imports) if (path.startsWith('@/')) files.add(path.slice(2));
 	}
 	for (const file of [
-		'scripts/cli.ts',
-		'scripts/consume.ts',
-		'scripts/status-admin.ts',
-		'scripts/check.test.ts',
+		'tools/registry-cli/cli.ts',
+		'tools/registry-cli/consume.ts',
+		'tools/registry-cli/status-admin.ts',
+		'actions/test/check.test.ts',
 		'cmd/registry/admission_test.go',
 		'worker/src/index.ts',
 		'docs/publishing.md',
@@ -33,6 +33,8 @@ test('action filters cover the public CLI dependency graph and exclude registry 
 		assert.equal(publishes(file), false, file);
 	}
 	for (const file of [
+		'actions/src/future-module.ts',
+		'actions/src/subdirectory/runtime.ts',
 		'action.yml',
 		'check/action.yml',
 		'publish/action.yml',

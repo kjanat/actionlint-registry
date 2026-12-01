@@ -53,7 +53,7 @@ jobs:
       - name: Authorize administrator and record trusted actor
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bun scripts/cli.ts status-actor --output "$RUNNER_TEMP/status-actor.json"
+        run: bun tools/registry-cli/cli.ts status-actor --output "$RUNNER_TEMP/status-actor.json"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with: { go-version-file: go.mod, cache: false }
       - name: Append audited status event

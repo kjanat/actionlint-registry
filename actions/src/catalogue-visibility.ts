@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { HTTPClient, HTTPError, TransportError } from '@/scripts/http.ts';
-import { object } from '@/scripts/process.ts';
+import { HTTPClient, HTTPError, TransportError } from '@/actions/src/http.ts';
+import { object } from '@/actions/src/process.ts';
 
 const catalogue = 'https://plugins.actionlint.kjanat.dev/';
 

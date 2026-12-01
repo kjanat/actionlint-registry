@@ -27,7 +27,7 @@
     }
   },
   "scripts": {
-    "test": "bun test scripts",
+    "test": "bun test actions/test tools/registry-cli/test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -8,9 +8,9 @@ import {
 	registryErrorReason,
 	requestJSON,
 	TransportError,
-} from '@/scripts/http.ts';
-import { submit } from '@/scripts/publish.ts';
-import type { Submission } from '@/scripts/publish.ts';
+} from '@/actions/src/http.ts';
+import { submit } from '@/actions/src/publish.ts';
+import type { Submission } from '@/actions/src/publish.ts';
 
 class RecordedClient extends HTTPClient {
 	readonly calls: { url: string; init: RequestInit }[] = [];

@@ -12,7 +12,7 @@ From a registry checkout with Bun and its Go toolchain installed:
 ```sh
 bun install --frozen-lockfile --filter @kjanat-actionlint/registry-tools
 go build -o registry ./cmd/registry
-bun scripts/cli.ts check \
+bun actions/src/public-action-cli.ts check \
   --registry ./registry --actionlint /path/to/actionlint \
   --artifact /path/to/artifacts/plugin.wasm \
   --fixture /path/to/plugin/installation.ts \
@@ -61,7 +61,7 @@ oras push --oci-layout ./plugin-layout:trial \
   actionlint-provider.json:application/vnd.actionlint.tool-provider.v1+json
 digest="$(oras resolve --oci-layout ./plugin-layout:trial)"
 reference="oci://ghcr.io/owner/plugin@${digest}"
-bun scripts/cli.ts check \
+bun actions/src/public-action-cli.ts check \
   --registry ./registry --actionlint ./actionlint \
   --oci "$reference" --oci-layout ./plugin-layout \
   --fixture ./installation.ts --kind manifest --allow-config-processes \
@@ -324,7 +324,7 @@ register:
       aud: https://registry.actionlint.kjanat.dev
   script:
     - bun install --cwd registry-client --frozen-lockfile --filter @kjanat-actionlint/registry-tools
-    - bun registry-client/scripts/cli.ts submit
+    - bun registry-client/actions/src/public-action-cli.ts submit
   variables:
     PLUGIN_PROVIDER: gitlab
     PLUGIN_REPOSITORY: $CI_PROJECT_PATH
@@ -338,7 +338,7 @@ register:
 Observe a submission without uploading or submitting again:
 
 ```sh
-bun scripts/cli.ts wait --id SUBMISSION_UUID --sha256 ARTIFACT_SHA256 \
+bun tools/registry-cli/cli.ts wait --id SUBMISSION_UUID --sha256 ARTIFACT_SHA256 \
   --receipt publication.json --timeout-seconds 1800
 ```
 

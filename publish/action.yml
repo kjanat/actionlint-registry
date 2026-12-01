@@ -109,13 +109,13 @@ runs:
         if [[ -n "$NOTES_FILE" ]]; then args+=(--notes-file "$NOTES_FILE"); fi
         if [[ "$ALLOW_CONFIG_PROCESSES" == "true" ]]; then args+=(--allow-config-processes); fi
         if [[ -n "$PLUGIN_OCI" ]]; then
-          bun "$ACTION_PATH/../scripts/public-action-cli.ts" publish --oci "$PLUGIN_OCI" \
+          bun "$ACTION_PATH/../actions/src/public-action-cli.ts" publish --oci "$PLUGIN_OCI" \
             --candidate-receipt "$CANDIDATE_RECEIPT" \
             --actionlint "$ACTIONLINT" --fixture "$FIXTURE" \
             --repository "$PLUGIN_REPOSITORY" --tag "$PLUGIN_TAG" --kind "$PLUGIN_KIND" \
             --receipt "$RECEIPT" --timeout-seconds "$TIMEOUT" "${args[@]}"
         else
-          bun "$ACTION_PATH/../scripts/public-action-cli.ts" publish \
+          bun "$ACTION_PATH/../actions/src/public-action-cli.ts" publish \
             --directory "$PACKAGE_DIRECTORY" --asset "$PLUGIN_ASSET" --sha256 "$PLUGIN_SHA256" \
             --candidate-receipt "$CANDIDATE_RECEIPT" \
             --actionlint "$ACTIONLINT" --fixture "$FIXTURE" \
@@ -134,6 +134,6 @@ runs:
       run: |
         consent=()
         if [[ "$ALLOW_CONFIG_PROCESSES" == "true" ]]; then consent+=(--allow-config-processes); fi
-        bash "$ACTION_PATH/../scripts/validate.sh" bun "$ACTION_PATH/../scripts/public-action-cli.ts" verify-installation \
+        bash "$ACTION_PATH/../scripts/validate.sh" bun "$ACTION_PATH/../actions/src/public-action-cli.ts" verify-installation \
           --actionlint "$ACTIONLINT" --fixture "$FIXTURE" \
           --receipt "$CANDIDATE_RECEIPT" --tag "$RELEASE_TAG" --report installation.json "${consent[@]}"

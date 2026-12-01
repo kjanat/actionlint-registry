@@ -8,13 +8,7 @@ on:
       - action.yml
       - check/action.yml
       - publish/action.yml
-      - scripts/public-action-cli.ts
-      - scripts/catalogue-visibility.ts
-      - scripts/check.ts
-      - scripts/fixture.ts
-      - scripts/http.ts
-      - scripts/process.ts
-      - scripts/publish.ts
+      - actions/src/**
       - scripts/validate.sh
       - package.json
       - bun.lock

@@ -12,5 +12,9 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["scripts/**/*.ts", "adapters/actionlint/internal/validation/testdata/candidate.ts"]
+  "include": [
+    "actions/**/*.ts",
+    "tools/registry-cli/**/*.ts",
+    "adapters/actionlint/internal/validation/testdata/candidate.ts"
+  ]
 }

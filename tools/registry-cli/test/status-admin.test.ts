@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actorIdentity } from '@/scripts/status-admin.ts';
+import { actorIdentity } from '@/tools/registry-cli/status-admin.ts';
 
 const env = {
 	GITHUB_ACTOR: 'maintainer',

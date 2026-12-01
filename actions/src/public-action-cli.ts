@@ -1,10 +1,10 @@
 import { cli, command, flag } from '@kjanat/dreamcli';
-import { checkCandidate, checkPublished } from '@/scripts/check.ts';
-import type { CheckOptions } from '@/scripts/check.ts';
-import { runFixture } from '@/scripts/fixture.ts';
-import { output } from '@/scripts/http.ts';
-import { publishOCI, publishPackage, submit as submitRelease } from '@/scripts/publish.ts';
-import type { Submission } from '@/scripts/publish.ts';
+import { checkCandidate, checkPublished } from '@/actions/src/check.ts';
+import type { CheckOptions } from '@/actions/src/check.ts';
+import { runFixture } from '@/actions/src/fixture.ts';
+import { output } from '@/actions/src/http.ts';
+import { publishOCI, publishPackage, submit as submitRelease } from '@/actions/src/publish.ts';
+import type { Submission } from '@/actions/src/publish.ts';
 
 const check = command('check')
 	.description(

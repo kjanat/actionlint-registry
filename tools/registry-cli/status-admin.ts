@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { requestJSON } from '@/scripts/http.ts';
+import { requestJSON } from '@/actions/src/http.ts';
 
 export function actorIdentity(
 	env: NodeJS.ProcessEnv,

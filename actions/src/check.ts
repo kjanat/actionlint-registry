@@ -3,8 +3,8 @@ import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } fro
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { waitForCatalogueRelease } from '@/scripts/catalogue-visibility.ts';
-import { cleanEnvironment, execute, executeResult, object, strings } from '@/scripts/process.ts';
+import { waitForCatalogueRelease } from '@/actions/src/catalogue-visibility.ts';
+import { cleanEnvironment, execute, executeResult, object, strings } from '@/actions/src/process.ts';
 
 interface InstallationOptions {
 	actionlint: string;

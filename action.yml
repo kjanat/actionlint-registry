@@ -35,7 +35,7 @@ runs:
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
-      run: bun install --cwd "$ACTION_PATH" --frozen-lockfile --filter @kjanat-actionlint/registry-tools
+      run: bun install --cwd "${ACTION_PATH}" --frozen-lockfile --filter @kjanat-actionlint/registry-tools
     - name: Submit release metadata with OIDC
       id: submit
       shell: bash
@@ -48,4 +48,4 @@ runs:
         PLUGIN_SHA256: ${{ inputs.sha256 }}
         PLUGIN_OCI: ${{ inputs.oci }}
         PLUGIN_KIND: ${{ inputs.kind }}
-      run: bun "$ACTION_PATH/scripts/public-action-cli.ts" submit
+      run: bun "${ACTION_PATH}/actions/src/public-action-cli.ts" submit

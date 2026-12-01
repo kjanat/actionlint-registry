@@ -1,5 +1,5 @@
 import { pathToFileURL } from 'node:url';
-import { execute, executeResult, object, strings } from '@/scripts/process.ts';
+import { execute, executeResult, object, strings } from '@/actions/src/process.ts';
 
 // Trusted publisher fixtures run in child processes with the host's fresh home
 // and credential-free environment.
