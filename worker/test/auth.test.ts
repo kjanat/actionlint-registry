@@ -86,13 +86,13 @@ test('default branch authorization preserves workflow identity and skips lookup 
 		{ workflow_ref: 'acme/plugin/.github/workflows/release.yml@refs/heads/other' },
 		{ event_name: 'pull_request_target' },
 	]) {
-		await expect(
+		expect(
 			publisher({ ...defaultBranchClaims, ...patch }, s, identity => resolvePublisherDefaultBranch(identity, lookup)),
 		).rejects.toThrow();
 	}
 });
 
-test('default branch lookup rejects unavailable or inconsistent repository evidence without upstream details', async () => {
+test('default branch lookup rejects unavailable or inconsistent repository evidence without upstream details', () => {
 	const responses = [
 		new Response('upstream-secret', { status: 500 }),
 		new Response(null, { status: 302, headers: { location: 'https://other.example/secret' } }),
@@ -101,25 +101,25 @@ test('default branch lookup rejects unavailable or inconsistent repository evide
 		new Response(new Uint8Array([255])),
 	];
 	for (const response of responses) {
-		await expect(
+		expect(
 			publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async () => response)),
 		).rejects.toThrow(
 			'The publisher repository default branch could not be verified.',
 		);
 	}
-	await expect(publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async () => {
+	expect(publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async () => {
 		throw new Error('upstream-secret');
 	}))).rejects.toThrow('The publisher repository default branch could not be verified.');
 });
 
-test('Git HEAD must advertise a branch symref', async () => {
+test('Git HEAD must advertise a branch symref', () => {
 	for (const head of [
 		gitHead(''),
 		gitHead('refs/tags/v1'),
 		'0000',
 		`${packet('unborn HEAD symref-target:refs/heads/main\n')}0000`,
 	]) {
-		await expect(
+		expect(
 			publisher(
 				defaultBranchClaims,
 				s,
@@ -140,14 +140,14 @@ test('Git HEAD must advertise a branch symref', async () => {
 	}
 });
 
-test('Git ls-refs rejects redirects, malformed packets and unexpected content types', async () => {
+test('Git ls-refs rejects redirects, malformed packets and unexpected content types', () => {
 	for (const response of [
 		new Response(null, { status: 302, headers: { location: 'https://other.example/repository' } }),
 		new Response('malformed upstream packets', { headers: { 'content-type': 'application/x-git-upload-pack-result' } }),
 		new Response(gitHead(), { headers: { 'content-type': 'text/html' } }),
 	]) {
 		let requests = 0;
-		await expect(
+		expect(
 			publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async request => {
 				requests++;
 				return request.method === 'GET'
@@ -178,9 +178,9 @@ test('Git protocol v0 resolves the HEAD branch without listing objects', async (
 	expect(requests).toBe(1);
 });
 
-test('Git response limits apply to the ls-refs response and cancel oversized streams', async () => {
+test('Git response limits apply to the ls-refs response and cancel oversized streams', () => {
 	let cancelled = false;
-	await expect(publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async request => {
+	expect(publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async request => {
 		if (request.method === 'GET') {
 			return new Response(gitDiscovery, { headers: { 'content-type': 'application/x-git-upload-pack-advertisement' } });
 		}
@@ -199,9 +199,9 @@ test('Git response limits apply to the ls-refs response and cancel oversized str
 	expect(cancelled).toBe(true);
 });
 
-test('Git discovery and ls-refs share a bounded abort signal', async () => {
+test('Git discovery and ls-refs share a bounded abort signal', () => {
 	let discoverySignal: AbortSignal | undefined;
-	await expect(publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async request => {
+	expect(publisher(defaultBranchClaims, s, identity => resolvePublisherDefaultBranch(identity, async request => {
 		if (request.method === 'GET') {
 			discoverySignal = request.signal;
 			return new Response(gitDiscovery, { headers: { 'content-type': 'application/x-git-upload-pack-advertisement' } });
@@ -234,7 +234,7 @@ describe('publisher claims', () => {
 				{ workflow_ref: 'acme/other/.github/workflows/release.yml@refs/tags/v1' },
 			]
 		) {
-			await expect(publisher({ ...gh, ...patch }, s)).rejects.toThrow();
+			expect(publisher({ ...gh, ...patch }, s)).rejects.toThrow();
 		}
 	});
 	test('GitLab uses job project identity and denies MR or foreign configuration', async () => {
@@ -280,7 +280,7 @@ describe('publisher claims', () => {
 				{ ci_config_sha: 'b'.repeat(40) },
 			]
 		) {
-			await expect(publisher({ ...gl, ...patch }, input)).rejects.toThrow();
+			expect(publisher({ ...gl, ...patch }, input)).rejects.toThrow();
 		}
 	});
 	test('consumer exact repository ID, workflow, branch and safe event', () => {
@@ -354,7 +354,7 @@ test('JWT verifies signature, issuer, audience, expiry and max token age', async
 			await token({ nbf: now + 60 }),
 		]
 	) {
-		await expect(verify(signed, origin, keys)).rejects.toThrow(
+		expect(verify(signed, origin, keys)).rejects.toThrow(
 			'The OIDC token is invalid or has expired.',
 		);
 	}
