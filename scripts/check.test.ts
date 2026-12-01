@@ -198,6 +198,9 @@ test('delivery requests the actual release tag without synthesizing a version pr
 						throw stopped;
 					}
 					return execute(binary, args, cwd, env, expected);
+				}, async (name, version) => {
+					assert.equal(name, 'github.com/owner/repo');
+					assert.equal(version, tag);
 				}),
 				(error) => error === stopped,
 			);

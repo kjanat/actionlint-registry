@@ -156,9 +156,9 @@ a draft, uploads missing files, downloads and compares every asset, then makes t
 release public and confirms its immutable status. Different bytes under an existing
 asset name are an error; reruns never replace assets.
 
-After OIDC submission, the Wasm action waits for `published`, then installs that
-exact version from the public catalogue and runs the same fixture and offline
-checks. The delivery check uses the actual release tag, including whether it starts
+After admission reports `published`, the action polls the public catalogue for up
+to ten minutes for the accepted package and exact release tag. Once visible, it
+installs that version and runs the same fixture and offline checks. The delivery check uses the actual release tag, including whether it starts
 with `v`.
 Repository capitalization and optional version prefixes do not change candidate identity.
 Upload `publication.json` even when the job fails: it records status and the
