@@ -38,6 +38,12 @@
           "minLength": 1,
           "pattern": "^[a-f0-9]{40}$"
         },
+        "default_branch": {
+          "description": "The GitHub repository default branch verified when publisher authorization was granted.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
         "issuer": {
           "enum": [
             "https://token.actions.githubusercontent.com",

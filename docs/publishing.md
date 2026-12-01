@@ -223,7 +223,8 @@ rejects replacement bytes. Identical retries retain their original receipt.
 For a public digest-pinned OCI image, use `oci` instead of `artifact` for the
 candidate check. Pass that receipt and the same host and fixture to `publish`.
 The action does not upload an image or create a release asset. The authenticated
-repository, tag and commit still come from the CI OIDC identity; the OCI source
+repository, tag and commit still come from the CI OIDC identity for this
+build-and-publish action, which requires the release-tag ref. The OCI source
 must be publicly retrievable for registry admission. The OCI digest is the
 publication's canonical artifact digest, while the source stays recorded as an OCI
 reference:
@@ -277,6 +278,26 @@ or certify compatibility with other host revisions.
 The root [`action.yml`](../action.yml) remains the smaller submission-only entry
 point for publishers with an existing release workflow. It returns the submission
 ID and current state; `pending` and `validating` require further observation.
+For GitHub, run it on the release tag or the repository’s current default branch.
+When running on the default branch, set `tag` to the existing release you are
+submitting. The Worker reads the default branch from the Git remote’s `HEAD`
+symbolic reference using `git-remote-refs`. The signed OIDC token supplies the
+repository ID, owner ID and public visibility. Admission verifies those IDs and
+the current default branch against GitHub before accepting the release. Other branches are
+rejected. The receipt retains the workflow commit separately from the release
+commit, so a newer default-branch workflow can submit an older release.
+The build-and-publish action described above still requires the release-tag ref.
+
+The Git lookup uses no GitHub REST metadata request. It has a five-second timeout
+and a 64 KiB limit for each response, and rejects redirects. Tag submissions skip
+the lookup. Existing submission quotas and token replay checks still apply.
+
+If the default branch changes while a submission is waiting for admission, submit
+the identical release metadata again from the new default branch with a fresh
+OIDC token. A rejected or exhausted submission can then receive a new authorization
+receipt and repeat all admission checks. Published records and active validator
+leases remain unchanged. Artifact bytes, publisher quotas and token replay checks
+still apply; resubmitting from the same default branch leaves a rejection terminal.
 
 ## GitLab.com
 

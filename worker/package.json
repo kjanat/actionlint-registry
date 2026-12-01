@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "git-remote-refs": "catalog:worker",
     "jose": "catalog:worker"
   },
   "devDependencies": {

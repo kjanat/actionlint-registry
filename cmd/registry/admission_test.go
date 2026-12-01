@@ -92,7 +92,7 @@ func TestAdmissionDeltaAndPublicationConflict(t *testing.T) {
 			body = fmt.Sprintf(`{"id":20,"tag_name":%q,"immutable":true,"published_at":"2026-01-01T00:00:00Z","assets":[{"id":30,"name":"plugin.wasm","state":"uploaded","size":%d,"digest":%q,"browser_download_url":%q}]}`,
 				receipt.Submission.Tag, len(wasm), "sha256:"+receipt.Submission.SHA256,
 				"https://github.com/publisher/plugin/releases/download/"+receipt.Submission.Tag+"/plugin.wasm")
-		case "api.github.com/repos/publisher/plugin/commits/" + receipt.Submission.Tag:
+		case "api.github.com/repos/publisher/plugin/commits/refs/tags/" + receipt.Submission.Tag:
 			body = `{"sha":"` + receipt.Identity.Commit + `"}`
 		case "github.com/publisher/plugin/releases/download/" + receipt.Submission.Tag + "/plugin.wasm":
 			body = string(wasm)

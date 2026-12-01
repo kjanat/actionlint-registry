@@ -1,5 +1,6 @@
 import type { JWTPayload, JWTVerifyGetKey } from 'jose';
 import { createRemoteJWKSet, decodeJwt, jwtVerify } from 'jose';
+import { resolvePublisherDefaultBranch } from '#github-publisher-repository';
 import type { AuthErrorCode, Authorization, Identity, Submission } from '#model';
 import { HttpError, text } from '#model';
 
@@ -111,26 +112,44 @@ function githubIdentity(p: JWTPayload): Identity {
 	};
 }
 
-export function publisher(p: JWTPayload, s: Submission): Authorization {
+export async function publisher(
+	p: JWTPayload,
+	s: Submission,
+	resolveDefaultBranch: (identity: Identity) => Promise<string> = resolvePublisherDefaultBranch,
+): Promise<Authorization> {
 	let identity: Identity;
 	if (s.provider === 'github') {
 		identity = githubIdentity(p);
 		if (
 			!['push', 'release', 'workflow_dispatch'].includes(text(p.event_name))
-			|| p.ref_type !== 'tag'
+			|| (p.ref_type !== 'tag' && p.ref_type !== 'branch')
 		) {
-			throw new HttpError(403, 'The workflow must run on a tag for a supported event.');
+			throw new HttpError(403, 'The workflow must run on a release tag or default branch for a supported event.');
+		}
+		if (identity.repository !== s.repository) {
+			throw new HttpError(403, 'The submission does not match the authenticated publisher.');
 		}
 		if (
 			!identity.workflow
 				.toLowerCase()
 				.startsWith(`${identity.repository}/.github/workflows/`)
-			|| !identity.workflow.endsWith(`@refs/tags/${s.tag}`)
+			|| !identity.workflow.endsWith(`@${identity.ref}`)
 		) {
 			throw new HttpError(
 				403,
-				"The workflow must come from the submitted tag in the publisher's repository.",
+				"The workflow must come from the authenticated ref in the publisher's repository.",
 			);
+		}
+		if (p.ref_type === 'branch') {
+			if (!identity.ref.startsWith('refs/heads/')) {
+				throw new HttpError(403, 'The publisher branch ref is invalid.');
+			}
+			identity.default_branch = await resolveDefaultBranch(identity);
+			if (identity.ref !== `refs/heads/${identity.default_branch}`) {
+				throw new HttpError(403, 'The workflow must run on the publisher repository default branch.');
+			}
+		} else if (identity.ref !== `refs/tags/${s.tag}`) {
+			throw new HttpError(403, 'The submission does not match the authenticated publisher tag.');
 		}
 	} else {
 		if (
@@ -175,7 +194,7 @@ export function publisher(p: JWTPayload, s: Submission): Authorization {
 	}
 	if (
 		identity.repository !== s.repository
-		|| identity.ref !== `refs/tags/${s.tag}`
+		|| (s.provider !== 'github' && identity.ref !== `refs/tags/${s.tag}`)
 	) {
 		throw new HttpError(403, 'The submission does not match the authenticated publisher.');
 	}

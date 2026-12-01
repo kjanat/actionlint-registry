@@ -319,6 +319,76 @@ test('rejection is immediate and terminal; public failure details cannot expose 
 	expect(inbox.claim(identity, 104).claim).toBeNull();
 });
 
+test('a renamed default branch refreshes only terminal unpublished authorization and reruns admission', () => {
+	for (const state of ['rejected', 'failed', 'published', 'validating'] as const) {
+		const inbox = store();
+		const branchIdentity = (branch: string): Identity => ({
+			...identity,
+			default_branch: branch,
+			ref: `refs/heads/${branch}`,
+			workflow: `acme/plugin/.github/workflows/release.yml@refs/heads/${branch}`,
+		});
+		const initial = { ...auth, identity: branchIdentity('previous'), expires: 20000 };
+		const fresh = { ...initial, identity: branchIdentity('current'), jti: 'fresh' };
+		const accepted = inbox.submit(s, initial, 'hash', 100);
+		const first = inbox.claim(identity, 101).claim;
+		if (!first) throw new Error('missing first claim');
+		if (state === 'failed') {
+			inbox.claim(identity, 3701);
+			inbox.claim(identity, 7301);
+			inbox.claim(identity, 10901);
+		} else if (state !== 'validating') {
+			inbox.complete(accepted.id, identity, first.lease_id, state, 'artifact validation failed', 102);
+		}
+		expect(inbox.submit(s, initial, 'hash', 10902).status).toBe(state);
+		const recovery = { ...fresh, jti: 'recovery' };
+		expect(() => inbox.submit(s, recovery, 'changed', 10903)).toThrow('different submission bytes');
+		const result = inbox.submit(s, recovery, 'hash', 10903);
+		if (state === 'published' || state === 'validating') {
+			expect(result.status).toBe(state);
+			continue;
+		}
+		expect(result.status).toBe('pending');
+		expect(inbox.submit(s, recovery, 'hash', 10904)).toEqual(result);
+		expect(() => inbox.complete(accepted.id, identity, first.lease_id, 'published', undefined, 10904)).toThrow(
+			'lease owner',
+		);
+		const next = inbox.claim(identity, 10904).claim;
+		if (!next) throw new Error('missing refreshed claim');
+		expect(object(next.receipt).identity).toEqual(recovery.identity);
+		expect(object(next.receipt).submission).toEqual(object(first.receipt).submission);
+		expect(object(next.receipt).authorized_at).not.toBe(object(first.receipt).authorized_at);
+		// A changed authorization only queues the same bytes; artifact rejection still wins.
+		expect(inbox.complete(accepted.id, identity, next.lease_id, 'rejected', 'artifact validation failed', 10905).status)
+			.toBe('rejected');
+		expect(inbox.submit(s, { ...recovery, jti: 'same-default' }, 'hash', 10906).status).toBe('rejected');
+	}
+});
+
+test('renamed default branch recovery retains pending quota and does not consume rejected tokens', () => {
+	const inbox = store();
+	const previousIdentity = { ...identity, default_branch: 'previous', ref: 'refs/heads/previous' };
+	const initial = { ...auth, identity: previousIdentity };
+	const accepted = inbox.submit(s, initial, 'hash', 100);
+	const first = inbox.claim(identity, 101).claim;
+	if (!first) throw new Error('missing first claim');
+	inbox.complete(accepted.id, identity, first.lease_id, 'rejected', undefined, 102);
+	for (let i = 0; i < 10; i++) {
+		inbox.submit({ ...s, tag: `other${i}` }, { ...auth, jti: `other${i}` }, `other${i}`, 103);
+	}
+	const fresh = {
+		...auth,
+		jti: 'recovery',
+		identity: { ...identity, default_branch: 'current', ref: 'refs/heads/current' },
+	};
+	expect(() => inbox.submit(s, fresh, 'hash', 104)).toThrow('pending quota');
+	expect(inbox.status(accepted.id).status).toBe('rejected');
+	const other = inbox.claim(identity, 105).claim;
+	if (!other) throw new Error('missing other claim');
+	inbox.complete(text(object(other.receipt).id), identity, other.lease_id, 'published', undefined, 106);
+	expect(inbox.submit(s, fresh, 'hash', 107).status).toBe('pending');
+});
+
 test('failed recovery cannot exceed pending quota or consume its token on a rejected transaction', () => {
 	const db = new Database(':memory:');
 	const inbox = store(db);
@@ -374,7 +444,7 @@ test('generated receipt matches the Go admission protocol fixture', async () => 
 	);
 	const input = submission(fixture.submission);
 	const expected = object(fixture.identity);
-	const authorized = publisher(
+	const authorized = await publisher(
 		{
 			iss: text(expected.issuer),
 			sub: text(expected.subject),

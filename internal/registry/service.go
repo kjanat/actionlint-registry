@@ -91,8 +91,11 @@ func (service Service) Admit(ctx context.Context, index *Index, receipt Receipt)
 	}
 	entry := release.Entry
 	entry.Receipt = receipt
-	if strconv.FormatInt(entry.RepositoryID, 10) != receipt.Identity.RepositoryID || strconv.FormatInt(entry.OwnerID, 10) != receipt.Identity.OwnerID || entry.Commit != receipt.Identity.Commit {
+	if strconv.FormatInt(entry.RepositoryID, 10) != receipt.Identity.RepositoryID || strconv.FormatInt(entry.OwnerID, 10) != receipt.Identity.OwnerID || (receipt.Identity.DefaultBranch == "" && entry.Commit != receipt.Identity.Commit) {
 		return Admission{}, reject("release identity or commit disagrees with OIDC publisher")
+	}
+	if receipt.Identity.DefaultBranch != "" && release.DefaultBranch != receipt.Identity.DefaultBranch {
+		return Admission{}, reject("publisher branch is no longer the repository default branch")
 	}
 	for _, old := range index.Entries {
 		if old.Receipt.PluginKey() != receipt.PluginKey() && (old.Submission.Provider != s.Provider || !strings.EqualFold(old.Submission.Repository, s.Repository)) {
