@@ -11,13 +11,13 @@ git init --quiet
 mkdir .github
 
 write_configs() {
-  cat >.github/actionlint.toml <<EOF
+	cat >.github/actionlint.toml <<EOF
 #:schema ./actionlint.local.schema.json
 plugins = []
 [tools.psscriptanalyzer.config]
 Severity = ["$1"]
 EOF
-  cat >.github/actionlint.yaml <<EOF
+	cat >.github/actionlint.yaml <<EOF
 # yaml-language-server: \$schema=./actionlint.local.schema.json
 plugins: []
 tools:
@@ -34,13 +34,13 @@ yaml-schema-lint --no-schema-store .github/actionlint.yaml
 
 write_configs InvalidSeverity
 if tombi lint --offline --error-on-warnings --diagnostics-format=json --diagnostics-file=toml-errors.json .github/actionlint.toml; then
-  echo "Tombi accepted an invalid plugin severity" >&2
-  exit 1
+	echo "Tombi accepted an invalid plugin severity" >&2
+	exit 1
 fi
 jq -e 'any(.[]; .code == "jsonschema/enum" and (.message | contains("Warning")))' toml-errors.json
 
 if yaml-schema-lint --no-schema-store --format json --output-file yaml-errors.json .github/actionlint.yaml; then
-  echo "YAML language service accepted an invalid plugin severity" >&2
-  exit 1
+	echo "YAML language service accepted an invalid plugin severity" >&2
+	exit 1
 fi
 jq -e 'any(.[].diagnostics[]; .message | contains("Warning"))' yaml-errors.json

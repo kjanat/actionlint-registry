@@ -231,17 +231,20 @@ test('each release links its host reports or shows Unverified', async () => {
 	for (const { report, ...check } of compatibility) {
 		const file = resolve(directory, plugin, report);
 		await mkdir(dirname(file), { recursive: true });
-		await writeFile(file, JSON.stringify({
-			observed_at: '2026-03-03T00:00:00Z',
-			checker_sha256: 'b'.repeat(64),
-			report: {
-				schema_version: 1,
-				artifact_sha256: sha256,
-				checks: ['instantiate'],
-				...check,
-				...(check.outcome === 'passed' ? {} : { detail: 'Host could not instantiate this component' }),
-			},
-		}));
+		await writeFile(
+			file,
+			JSON.stringify({
+				observed_at: '2026-03-03T00:00:00Z',
+				checker_sha256: 'b'.repeat(64),
+				report: {
+					schema_version: 1,
+					artifact_sha256: sha256,
+					checks: ['instantiate'],
+					...check,
+					...(check.outcome === 'passed' ? {} : { detail: 'Host could not instantiate this component' }),
+				},
+			}),
+		);
 	}
 	const output = join(directory, 'website');
 	await buildSite(directory, output);
@@ -252,6 +255,9 @@ test('each release links its host reports or shows Unverified', async () => {
 	for (const check of compatibility) {
 		const label = `${check.host.name}@${check.host.revision} · ${check.outcome}`;
 		expect(v2).toContain(`href="${check.report}">${label}</a> (${check.policy})`);
-		expect(await Bun.file(resolve(output, plugin, check.report)).json()).toHaveProperty('checker_sha256', 'b'.repeat(64));
+		expect(await Bun.file(resolve(output, plugin, check.report)).json()).toHaveProperty(
+			'checker_sha256',
+			'b'.repeat(64),
+		);
 	}
 });
