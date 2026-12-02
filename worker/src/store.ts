@@ -7,6 +7,9 @@ export interface Database {
 	transaction<T>(run: () => T): T;
 }
 
+// The validator at this revision rejected components when its sample did not invoke them.
+const retiredComponentValidatorCommit = '7e9a88157104ec3411a99c9189b4322869548767';
+
 const schema = `
 CREATE TABLE IF NOT EXISTS submissions (
  id TEXT PRIMARY KEY, publisher TEXT NOT NULL, version_key TEXT NOT NULL UNIQUE,
@@ -26,6 +29,10 @@ CREATE INDEX IF NOT EXISTS dispatch_due ON dispatch_outbox(next_attempt);
 CREATE TABLE IF NOT EXISTS submission_recoveries (
  id INTEGER PRIMARY KEY, submission_id TEXT NOT NULL, recovered_at INTEGER NOT NULL,
  publisher_identity TEXT NOT NULL, previous_lease_owner TEXT
+);
+CREATE TABLE IF NOT EXISTS component_rejection_revalidations (
+ submission_id TEXT NOT NULL, validator_commit TEXT NOT NULL,
+ PRIMARY KEY(submission_id, validator_commit)
 );
 `;
 
@@ -156,7 +163,9 @@ export class InboxStore {
 					&& previousIdentity.default_branch !== auth.identity.default_branch;
 				const obsoleteBranchRejection = prior.status === 'rejected'
 					&& refreshedDefaultBranch;
-				if (prior.status === 'failed' || obsoleteBranchRejection) {
+				const retiredComponentRejection = prior.status === 'rejected' && s.kind === 'component'
+					&& this.reserveRetiredComponentRevalidation(prior);
+				if (prior.status === 'failed' || obsoleteBranchRejection || retiredComponentRejection) {
 					this.checkPendingQuota(publisher);
 					this.db.query(
 						'INSERT INTO submission_recoveries (submission_id,recovered_at,publisher_identity,previous_lease_owner) VALUES (?,?,?,?)',
@@ -253,6 +262,17 @@ export class InboxStore {
 			);
 			return { id, status: 'pending' };
 		});
+	}
+
+	private reserveRetiredComponentRevalidation(previous: Record<string, unknown>): boolean {
+		if (typeof previous.lease_owner !== 'string') return false;
+		const validator = object(JSON.parse(previous.lease_owner));
+		if (validator.commit !== retiredComponentValidatorCommit) return false;
+		return this.db.query(
+			'INSERT INTO component_rejection_revalidations (submission_id,validator_commit) VALUES (?,?) ON CONFLICT DO NOTHING RETURNING submission_id',
+			text(previous.id),
+			retiredComponentValidatorCommit,
+		).length === 1;
 	}
 
 	private legacyOCI(s: Submission, identity: Identity): Record<string, unknown> | undefined {
