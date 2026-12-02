@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS submission_recoveries (
  id INTEGER PRIMARY KEY, submission_id TEXT NOT NULL, recovered_at INTEGER NOT NULL,
  publisher_identity TEXT NOT NULL, previous_lease_owner TEXT
 );
+CREATE TABLE IF NOT EXISTS component_rejection_revalidations (
+ submission_id TEXT NOT NULL, validator_commit TEXT NOT NULL,
+ PRIMARY KEY(submission_id, validator_commit)
+);
 `;
 
 function row(value: unknown): Record<string, unknown> {
@@ -160,7 +164,7 @@ export class InboxStore {
 				const obsoleteBranchRejection = prior.status === 'rejected'
 					&& refreshedDefaultBranch;
 				const retiredComponentRejection = prior.status === 'rejected' && s.kind === 'component'
-					&& this.rejectedByRetiredComponentValidator(prior);
+					&& this.reserveRetiredComponentRevalidation(prior);
 				if (prior.status === 'failed' || obsoleteBranchRejection || retiredComponentRejection) {
 					this.checkPendingQuota(publisher);
 					this.db.query(
@@ -260,15 +264,15 @@ export class InboxStore {
 		});
 	}
 
-	private rejectedByRetiredComponentValidator(previous: Record<string, unknown>): boolean {
+	private reserveRetiredComponentRevalidation(previous: Record<string, unknown>): boolean {
 		if (typeof previous.lease_owner !== 'string') return false;
 		const validator = object(JSON.parse(previous.lease_owner));
 		if (validator.commit !== retiredComponentValidatorCommit) return false;
 		return this.db.query(
-			"SELECT 1 FROM submission_recoveries WHERE submission_id=? AND json_extract(previous_lease_owner,'$.commit')=? LIMIT 1",
+			'INSERT INTO component_rejection_revalidations (submission_id,validator_commit) VALUES (?,?) ON CONFLICT DO NOTHING RETURNING submission_id',
 			text(previous.id),
 			retiredComponentValidatorCommit,
-		).length === 0;
+		).length === 1;
 	}
 
 	private legacyOCI(s: Submission, identity: Identity): Record<string, unknown> | undefined {

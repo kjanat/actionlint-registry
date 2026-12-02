@@ -349,6 +349,33 @@ test('fresh publisher authorization revalidates a retired component validator re
 	}
 });
 
+test('a failed-run recovery preserves the one revalidation after a component rejection', () => {
+	const db = new Database(':memory:');
+	const inbox = store(db);
+	const validator = { ...identity, commit: '7e9a88157104ec3411a99c9189b4322869548767' };
+	const component = submission({ ...s, kind: 'component' });
+	const authorization = { ...auth, expires: 20000 };
+	const original = inbox.submit(component, authorization, 'original', 100);
+	for (const now of [101, 3701, 7301, 10901]) inbox.claim(validator, now);
+	expect(inbox.status(original.id).status).toBe('failed');
+	expect(inbox.submit(component, { ...authorization, jti: 'retry-failure' }, 'original', 10902)).toEqual(original);
+	const recoveries = db.query('SELECT * FROM submission_recoveries WHERE submission_id=? ORDER BY id');
+	const initialHistory = recoveries.all(original.id);
+	expect(initialHistory).toHaveLength(1);
+	const retry = inbox.claim(validator, 10903).claim;
+	if (!retry) throw new Error('missing failure recovery claim');
+	inbox.complete(original.id, validator, retry.lease_id, 'rejected', 'first rejection', 10904);
+	expect(inbox.submit(component, { ...authorization, jti: 'revalidate' }, 'original', 10905)).toEqual(original);
+	const revalidation = inbox.claim(validator, 10906).claim;
+	if (!revalidation) throw new Error('missing revalidation claim');
+	inbox.complete(original.id, validator, revalidation.lease_id, 'rejected', 'second rejection', 10907);
+	expect(inbox.submit(component, { ...authorization, jti: 'again' }, 'original', 10908).status).toBe('rejected');
+	expect(inbox.claim(validator, 10909).claim).toBeNull();
+	const history = recoveries.all(original.id);
+	expect(history).toHaveLength(2);
+	expect(history[0]).toEqual(initialHistory[0]);
+});
+
 test('a renamed default branch refreshes only terminal unpublished authorization and reruns admission', () => {
 	for (const state of ['rejected', 'failed', 'published', 'validating'] as const) {
 		const inbox = store();
