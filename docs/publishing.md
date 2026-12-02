@@ -303,7 +303,11 @@ the identical release metadata again from the new default branch with a fresh
 OIDC token. A rejected or exhausted submission can then receive a new authorization
 receipt and repeat all admission checks. Published records and active validator
 leases remain unchanged. Artifact bytes, publisher quotas and token replay checks
-still apply; resubmitting from the same default branch leaves a rejection terminal.
+still apply.
+
+A component rejected by the [retired validator](https://github.com/kjanat/actionlint-registry/commit/7e9a88157104ec3411a99c9189b4322869548767)
+can be submitted again with fresh publisher OIDC and identical metadata. The
+registry queues a full admission check once for that validator revision.
 
 ## GitLab.com
 

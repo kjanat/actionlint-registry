@@ -319,6 +319,36 @@ test('rejection is immediate and terminal; public failure details cannot expose 
 	expect(inbox.claim(identity, 104).claim).toBeNull();
 });
 
+test('fresh publisher authorization revalidates a retired component validator rejection only once', () => {
+	const retiredValidator = { ...identity, commit: '7e9a88157104ec3411a99c9189b4322869548767' };
+	const inbox = store();
+	const component = submission({ ...s, kind: 'component' });
+	const original = inbox.submit(component, auth, 'original', 100);
+	const first = inbox.claim(retiredValidator, 101).claim;
+	if (!first) throw new Error('missing original claim');
+	inbox.complete(original.id, retiredValidator, first.lease_id, 'rejected', 'old compatibility check', 102);
+	expect(inbox.submit(component, auth, 'original', 103).status).toBe('rejected');
+	const fresh = { ...auth, jti: 'fresh' };
+	expect(() => inbox.submit(component, fresh, 'changed', 104)).toThrow('different submission bytes');
+	expect(inbox.submit(component, fresh, 'original', 105)).toEqual(original);
+	const second = inbox.claim(retiredValidator, 106).claim;
+	if (!second) throw new Error('missing revalidation claim');
+	expect(second.receipt).toEqual(first.receipt);
+	expect(second.lease_id).not.toBe(first.lease_id);
+	inbox.complete(original.id, retiredValidator, second.lease_id, 'rejected', 'second denial', 107);
+	expect(inbox.submit(component, { ...auth, jti: 'again' }, 'original', 108).status).toBe('rejected');
+	expect(inbox.claim(identity, 109).claim).toBeNull();
+
+	for (const [candidate, validator] of [[s, retiredValidator], [component, identity]] as const) {
+		const other = store();
+		const accepted = other.submit(candidate, auth, 'original', 100);
+		const claim = other.claim(validator, 101).claim;
+		if (!claim) throw new Error('missing claim');
+		other.complete(accepted.id, validator, claim.lease_id, 'rejected', 'permanent denial', 102);
+		expect(other.submit(candidate, fresh, 'original', 103).status).toBe('rejected');
+	}
+});
+
 test('a renamed default branch refreshes only terminal unpublished authorization and reruns admission', () => {
 	for (const state of ['rejected', 'failed', 'published', 'validating'] as const) {
 		const inbox = store();
