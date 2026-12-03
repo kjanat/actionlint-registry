@@ -41,7 +41,7 @@ const deploymentEnvironmentPolicies: ReadonlyMap<string, DeploymentEnvironmentPo
 	}],
 	[actionBumpDeploymentEnvironment, {
 		requiredGitRef: 'master',
-		trustedTriggeringEvents: new Set(['push']),
+		trustedTriggeringEvents: new Set(['push', 'workflow_dispatch']),
 	}],
 ]);
 

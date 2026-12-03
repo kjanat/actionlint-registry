@@ -8,18 +8,29 @@ import {
 } from '#action-bump-deployment-review';
 import type { Policy } from '#auth';
 import { bearer, consumer, publisher, verify } from '#auth';
+import type { DeploymentProtectionRuleRequest } from '#deployment-protection-rule';
 import { actionBumpDeploymentEnvironment } from '#deployment-protection-rule';
 import { embeddedActionMajorVersionOfDeployedWorker } from '#embedded-action-major-version-of-deployed-worker';
-import { dispatchAdmission, submitDeploymentProtectionRuleReview } from '#github-app';
+import type { DeploymentProtectionRuleReview } from '#github-app';
+import {
+	DeploymentProtectionRuleReviewFailure,
+	dispatchAdmission,
+	submitDeploymentProtectionRuleReview,
+} from '#github-app';
 import type { GitHubWebhookConfig } from '#github-webhook';
-import { handleGitHubWebhookDelivery } from '#github-webhook';
+import { handleGitHubWebhookDelivery, processDeploymentReview } from '#github-webhook';
 import { errorResponse, githubWebhookPath, json, preflight } from '#http';
 import { body, digest, exactKeys, HttpError, object, submission, text } from '#model';
 import { DispatchOutbox, dispatchNotification, submitWithWakeup } from '#outbox';
 import type { Database } from '#store';
 import { InboxStore } from '#store';
 
+type DeploymentReviewMessage =
+	| { kind: 'request'; request: DeploymentProtectionRuleRequest }
+	| { kind: 'verdict'; review: DeploymentProtectionRuleReview };
+
 interface Env extends Policy, GitHubWebhookConfig {
+	DEPLOYMENT_REVIEWS: Queue<DeploymentReviewMessage>;
 	INBOX: DurableObjectNamespace<PublicationInbox>;
 	ACTION_BUMP_DEPLOYMENT_REVIEW_HOLDS: DurableObjectNamespace<ActionBumpDeploymentReviewHolds>;
 }
@@ -172,11 +183,12 @@ export class ActionBumpDeploymentReviewHolds extends DurableObject<Env> {
 			embeddedActionMajorVersionOfDeployedWorker,
 			nowEpochSeconds: Math.floor(Date.now() / 1000),
 			scheduleNextRecheckAlarm: (timestamp) => scheduleAlarmUnlessAnEarlierAlarmIsPending(this.ctx, timestamp),
-			submitActionBumpDeploymentReview: (submission) =>
-				submitDeploymentProtectionRuleReview(this.env, {
-					...submission,
-					environmentName: actionBumpDeploymentEnvironment,
-				}),
+			submitActionBumpDeploymentReview: async (submission) => {
+				await this.env.DEPLOYMENT_REVIEWS.send({
+					kind: 'verdict',
+					review: { ...submission, environmentName: actionBumpDeploymentEnvironment },
+				});
+			},
 		});
 	}
 }
@@ -186,13 +198,40 @@ export default {
 		const rejected = preflight(request, env);
 		if (rejected) return rejected;
 		if (new URL(request.url).pathname === githubWebhookPath) {
-			return handleGitHubWebhookDelivery(request, env, outbound => fetch(outbound), {
-				embeddedActionMajorVersionOfDeployedWorker,
-				holdPendingActionBumpDeploymentReview: (hold) =>
-					env.ACTION_BUMP_DEPLOYMENT_REVIEW_HOLDS.getByName(actionBumpDeploymentReviewHoldsDurableObjectName)
-						.holdPendingActionBumpDeploymentReview(hold),
+			return handleGitHubWebhookDelivery(request, env, async review => {
+				await env.DEPLOYMENT_REVIEWS.send({ kind: 'request', request: review });
 			});
 		}
 		return env.INBOX.getByName('publication-inbox-v1').fetch(request);
 	},
-} satisfies ExportedHandler<Env>;
+	async queue(batch: MessageBatch<DeploymentReviewMessage>, env: Env): Promise<void> {
+		for (const message of batch.messages) {
+			const job = message.body;
+			try {
+				if (job.kind === 'request') {
+					const response = await processDeploymentReview(job.request, env, outbound => fetch(outbound), {
+						embeddedActionMajorVersionOfDeployedWorker,
+						holdPendingActionBumpDeploymentReview: hold =>
+							env.ACTION_BUMP_DEPLOYMENT_REVIEW_HOLDS.getByName(actionBumpDeploymentReviewHoldsDurableObjectName)
+								.holdPendingActionBumpDeploymentReview(hold),
+					});
+					if (!response.ok) {
+						message.retry({ delaySeconds: Math.min(300, 5 * 2 ** (message.attempts - 1)) });
+						continue;
+					}
+				} else {
+					await submitDeploymentProtectionRuleReview(env, job.review);
+				}
+				message.ack();
+			} catch (error) {
+				console.error(JSON.stringify({
+					event: 'deployment-review-queue-attempt-failed',
+					run: job.kind === 'request' ? job.request.workflowRunID : job.review.workflowRunID,
+					attempt: message.attempts,
+					failure: error instanceof DeploymentProtectionRuleReviewFailure ? error.details : { code: 'unexpected' },
+				}));
+				message.retry({ delaySeconds: Math.min(300, 5 * 2 ** (message.attempts - 1)) });
+			}
+		}
+	},
+} satisfies ExportedHandler<Env, DeploymentReviewMessage>;

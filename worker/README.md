@@ -68,16 +68,22 @@ asset bytes can never change. New bytes need a new tag.
 The GitHub App gates the `registry` environment as a custom deployment protection
 rule. GitHub sends each `deployment_protection_rule` event to
 `POST /v1/github/webhooks`. The Worker checks the `X-Hub-Signature-256` header
-against the `GITHUB_WEBHOOK_SECRET` Worker secret. It then posts its verdict to the
+against the `GITHUB_WEBHOOK_SECRET` Worker secret. It queues each verified deployment request on
+`actionlint-registry-deployment-reviews`. The consumer posts its verdict to the
 run's callback with an installation token limited to Deployments write.
 
-The Worker approves a run when all three conditions hold:
+The Worker approves a registry deployment when all three conditions hold:
 
 - The environment is `registry`.
 - The webhook ref is the short name `master`. GitHub first applies the environment policy, which allows only the `master` branch and excludes all tags.
 - The workflow event is `push`, `schedule` or `workflow_dispatch`.
 
-The Worker rejects every other run with a comment that names the failed condition.
+For `action-bump`, the Worker accepts pushes and manual dispatches on master. It
+holds a run for up to 30 minutes when the deployed Worker serves an older action
+major version than the run requires. It queues the final verdict when the version
+check passes or the hold expires.
+
+The Worker rejects runs outside the deployment policy with a comment that names the failed condition.
 GitHub's payload names no workflow file. The Worker approves any job on master that
 targets `registry` from one of those events.
 
@@ -85,18 +91,19 @@ The Worker answers a delivery with one of these statuses:
 
 | Status | Meaning                                                                                             |
 | ------ | --------------------------------------------------------------------------------------------------- |
-| `200`  | GitHub accepted the verdict, or the event was `ping`.                                               |
-| `202`  | The Worker ignored another event or action.                                                         |
+| `200`  | The Worker accepted a `ping` event.                                                                 |
+| `202`  | The Worker queued the review or ignored another event or action.                                    |
 | `400`  | The body holds invalid JSON, or the payload names another installation, repository or callback URL. |
 | `401`  | The signature is missing or invalid.                                                                |
 | `413`  | The body exceeds 1 MiB.                                                                             |
-| `502`  | GitHub refused the token request or the verdict.                                                    |
-| `503`  | The Worker configuration is missing or malformed.                                                   |
+| `503`  | The Worker configuration is invalid or the queue write failed.                                      |
 
 GitHub marks a delivery with a `4xx` or `5xx` status as failed. A maintainer can
 redeliver it from the App's advanced settings. A job without a verdict waits up to
 30 days and then fails. Workers Logs records `registry-deployment-review-succeeded`
 and `registry-deployment-review-failed` events with the run ID and the verdict.
+The consumer retries failed reviews up to 12 times. Cloudflare sends exhausted
+messages to `actionlint-registry-deployment-reviews-dlq`.
 
 ## Checks
 

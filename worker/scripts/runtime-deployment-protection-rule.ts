@@ -5,6 +5,7 @@ import { createHmac, generateKeyPairSync } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Request as RuntimeRequest } from 'miniflare';
 import { Miniflare, Response } from 'miniflare';
+import { waitForDeploymentReview } from './wait-for-deployment-review.ts';
 import { wasmModules } from './runtime-wasm-modules.ts';
 
 const bundle = await readFile('.dry-run/index.js', 'utf8');
@@ -19,17 +20,20 @@ const { privateKey } = generateKeyPairSync('rsa', {
 
 const callbacks: unknown[] = [];
 let outboundRequests = 0;
+let callbackFailuresRemaining = 1;
 const runtime = new Miniflare({
 	telemetry: { enabled: false },
 	workers: [{
 		config: {
 			name: 'registry-deployment-protection-rule-test',
 			compatibilityDate: '2026-10-18',
+			triggers: [{ type: 'queue', name: 'actionlint-registry-deployment-reviews', maxBatchSize: 1 }],
 			manifest: {
 				mainModule: 'index.js',
 				modules: { 'index.js': { type: 'esm', contents: bundle }, ...wasmModules },
 			},
 			env: {
+				DEPLOYMENT_REVIEWS: { type: 'queue', name: 'actionlint-registry-deployment-reviews' },
 				REGISTRY_ORIGIN: { type: 'text', value: origin },
 				REGISTRY_REPOSITORY_ID: { type: 'text', value: '1424600475' },
 				REGISTRY_WORKFLOW_REF: {
@@ -68,6 +72,10 @@ const runtime = new Miniflare({
 						'https://api.github.com/repos/kjanat/actionlint-registry/actions/runs/5678/deployment_protection_rule',
 					);
 					assert.equal(request.headers.get('authorization'), `Bearer ${installationToken}`);
+					if (callbackFailuresRemaining > 0) {
+						callbackFailuresRemaining--;
+						return new Response(null, { status: 503 });
+					}
 					callbacks.push(await request.json());
 					return new Response(null, { status: 204 });
 				},
@@ -118,14 +126,16 @@ try {
 	});
 	assert.equal(outboundRequests, 0);
 	assert.deepEqual(await deliver(trusted, sign(trusted)), {
-		status: 200,
-		result: { status: 'reviewed', state: 'approved' },
+		status: 202,
+		result: { status: 'queued' },
 	});
+	await waitForDeploymentReview(() => callbacks.length === 1);
 	const untrusted = payload('pull_request', 'refs/pull/7/merge');
 	assert.deepEqual(await deliver(untrusted, sign(untrusted)), {
-		status: 200,
-		result: { status: 'reviewed', state: 'rejected' },
+		status: 202,
+		result: { status: 'queued' },
 	});
+	await waitForDeploymentReview(() => callbacks.length === 2);
 	assert.deepEqual(callbacks, [
 		{
 			environment_name: 'registry',
@@ -138,7 +148,13 @@ try {
 			comment: 'The registry environment accepts runs on master only. Received ref: refs/pull/7/merge.',
 		},
 	]);
-	assert.equal(outboundRequests, 4);
+	const verdict = { workflowRunID: '5678', environmentName: 'action-bump', state: 'approved', comment: 'Held verdict' };
+	callbackFailuresRemaining = 1;
+	const queue = await runtime.getQueueProducer('DEPLOYMENT_REVIEWS');
+	await queue.send({ kind: 'verdict', review: verdict });
+	await waitForDeploymentReview(() => callbacks.length === 3);
+	assert.deepEqual(callbacks[2], { environment_name: 'action-bump', state: 'approved', comment: 'Held verdict' });
+	assert.equal(outboundRequests, 10);
 	console.log('workerd deployment protection rule review passed');
 } finally {
 	await runtime.dispose();

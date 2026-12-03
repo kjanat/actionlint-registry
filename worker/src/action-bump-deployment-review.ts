@@ -144,19 +144,17 @@ export async function recheckPendingActionBumpDeploymentReviewHolds(
 			});
 		} catch (error) {
 			const failure = error instanceof DeploymentProtectionRuleReviewFailure ? error.details : { code: 'unexpected' };
-			const deadlinePassed = recheck.nowEpochSeconds >= hold.holdDeadlineEpochSeconds;
 			console.error(JSON.stringify({
-				event: deadlinePassed ? 'action-bump-deployment-review-dropped' : 'action-bump-deployment-review-retrying',
+				event: 'action-bump-deployment-review-retrying',
 				run: hold.workflowRunID,
 				state,
 				failure,
 			}));
-			if (deadlinePassed) recheck.holdStore.releaseHold(hold.workflowRunID);
 			continue;
 		}
 		recheck.holdStore.releaseHold(hold.workflowRunID);
 		console.info(JSON.stringify({
-			event: 'action-bump-deployment-review-succeeded',
+			event: 'action-bump-deployment-review-enqueued',
 			run: hold.workflowRunID,
 			state,
 		}));

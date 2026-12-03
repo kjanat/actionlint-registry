@@ -120,10 +120,7 @@ async function decideActionBumpDeploymentReviewOnWebhookDelivery(
 			run: request.workflowRunID,
 			failure: error instanceof ActionMajorVersionFileAtCommitLookupFailure ? error.details : { code: 'unexpected' },
 		}));
-		return {
-			state: 'rejected',
-			comment: `The registry bot could not read ${actionMajorVersionFilePath} at ${request.commitSHA}.`,
-		};
+		throw error;
 	}
 	const requiredActionMajorVersionOfRun = actionMajorVersionFile.kind === 'present'
 		? parseActionMajorVersionFileContents(actionMajorVersionFile.fileContents)
@@ -150,13 +147,9 @@ async function decideActionBumpDeploymentReviewOnWebhookDelivery(
 			requiredActionMajorVersionOfRun,
 			holdDeadlineEpochSeconds,
 		});
-	} catch {
+	} catch (error) {
 		console.error(JSON.stringify({ event: 'action-bump-deployment-review-hold-failed', run: request.workflowRunID }));
-		return {
-			state: 'rejected',
-			comment:
-				`The registry bot could not hold this run until a registry worker with action major version ${requiredActionMajorVersionOfRun} deploys.`,
-		};
+		throw error;
 	}
 	return { state: 'held', requiredActionMajorVersionOfRun };
 }
@@ -164,10 +157,8 @@ async function decideActionBumpDeploymentReviewOnWebhookDelivery(
 export async function handleGitHubWebhookDelivery(
 	request: Request,
 	config: GitHubWebhookConfig,
-	fetcher: GitHubFetch,
-	actionBumpDeploymentReviewDependencies: ActionBumpDeploymentReviewDependencies,
+	enqueueReview: (request: DeploymentProtectionRuleRequest) => Promise<void>,
 ): Promise<Response> {
-	const deliveryDeadline = AbortSignal.timeout(8000);
 	try {
 		if (
 			!isGitHubAppConfigurationWellFormed(config)
@@ -189,7 +180,23 @@ export async function handleGitHubWebhookDelivery(
 		if (event !== 'deployment_protection_rule') return json({ status: 'ignored' }, 202);
 		const payload = parseGitHubWebhookPayload(body);
 		if (payload.action !== 'requested') return json({ status: 'ignored' }, 202);
-		const deploymentProtectionRuleRequest = parseDeploymentProtectionRuleRequest(payload, config);
+		await enqueueReview(parseDeploymentProtectionRuleRequest(payload, config));
+		return json({ status: 'queued' }, 202);
+	} catch (error) {
+		if (error instanceof HttpError) return errorResponse(error);
+		console.error(JSON.stringify({ event: 'deployment-review-enqueue-failed' }));
+		return json({ error: 'The GitHub webhook handler is temporarily unavailable.' }, 503);
+	}
+}
+
+export async function processDeploymentReview(
+	deploymentProtectionRuleRequest: DeploymentProtectionRuleRequest,
+	config: GitHubAppConfig,
+	fetcher: GitHubFetch,
+	actionBumpDeploymentReviewDependencies: ActionBumpDeploymentReviewDependencies,
+): Promise<Response> {
+	const deliveryDeadline = AbortSignal.timeout(8000);
+	try {
 		const policyVerdict = decideDeploymentProtectionRuleVerdict(deploymentProtectionRuleRequest);
 		const verdict = policyVerdict.state === 'approved'
 				&& deploymentProtectionRuleRequest.environmentName === actionBumpDeploymentEnvironment

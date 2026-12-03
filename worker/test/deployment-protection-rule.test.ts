@@ -91,13 +91,20 @@ describe('Deployment protection rule policy', () => {
 			state: 'approved',
 			comment: 'The registry bot approved a push run on master.',
 		},
-		...['schedule', 'workflow_dispatch', 'pull_request', 'pull_request_target', 'workflow_run', 'release']
+		{
+			environmentName: 'action-bump',
+			gitRef: 'master',
+			triggeringEvent: 'workflow_dispatch',
+			state: 'approved',
+			comment: 'The registry bot approved a workflow_dispatch run on master.',
+		},
+		...['schedule', 'pull_request', 'pull_request_target', 'workflow_run', 'release']
 			.map((triggeringEvent): PolicyRow => ({
 				environmentName: 'action-bump',
 				gitRef: 'master',
 				triggeringEvent,
 				state: 'rejected',
-				comment: 'The action-bump environment accepts push runs only.',
+				comment: 'The action-bump environment accepts push, workflow_dispatch runs only.',
 			})),
 		...['feature', 'refs/heads/master', 'refs/tags/master', 'refs/pull/1/merge']
 			.map((gitRef): PolicyRow => ({
