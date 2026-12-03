@@ -1,0 +1,146 @@
+{
+  "record_version": 2,
+  "artifact": {
+    "kind": "component",
+    "sha256": "d016f7ccdf3c383f2f3128868a576b834e1623c0edf246ba991c27d763bef170",
+    "plugin_id": "shuck",
+    "plugin_version": "0.1.3",
+    "repository": "https://github.com/kjanat/actionlint-plugin-shuck",
+    "contract": "kjanat:actionlint/analyzer@0.2.0#sha256=287f569cb6587a23f2195f9d8398f370c32a2b21deed1fac42f3b56fd03c7c23",
+    "metadata": {
+      "capabilities": {
+        "filesystem": false,
+        "fixes": true,
+        "network": false,
+        "source_annotations": false,
+        "source_files": false
+      },
+      "description": "Run Shuck shell checks through an actionlint WebAssembly plugin",
+      "descriptor": {
+        "category": "correctness",
+        "description": "Run Shuck on shell scripts",
+        "documentation_url": "https://github.com/kjanat/actionlint-plugin-shuck",
+        "explanation": "Shuck analyzes Bash, POSIX shell, mksh and Zsh scripts.",
+        "help": "Set select, ignore and dialect in lint.rules.correctness.shuck.options.",
+        "maturity": "nursery",
+        "name": "shuck",
+        "options_schema": {
+          "$defs": {
+            "Dialect": {
+              "enum": [
+                "bash",
+                "posix",
+                "mksh",
+                "zsh"
+              ],
+              "type": "string"
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "dialect": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Dialect"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Select a dialect for recognized workflow shell scripts."
+            },
+            "ignore": {
+              "default": [],
+              "description": "Disable rules that match these Shuck selectors.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "select": {
+              "default": null,
+              "description": "Choose Shuck rule codes, prefixes, categories or named groups. Omit this option to use Shuck's defaults.",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          "title": "Options",
+          "type": "object"
+        },
+        "provider": "kjanat/actionlint-plugin-shuck",
+        "recommended": true,
+        "required_inputs": [
+          "scripts",
+          "invocations",
+          "execution"
+        ],
+        "subcategory": "shell"
+      },
+      "engine": {
+        "name": "shuck",
+        "version": "0.2.12"
+      },
+      "id": "shuck",
+      "interface": "kjanat:actionlint/analyzer@0.2.0",
+      "languages": [
+        "shell"
+      ],
+      "license": "MIT",
+      "metadata_version": 1,
+      "name": "Shuck",
+      "plugin_version": "0.1.3",
+      "repository": "https://github.com/kjanat/actionlint-plugin-shuck",
+      "transport": "wasm-component",
+      "wit_sha256": "287f569cb6587a23f2195f9d8398f370c32a2b21deed1fac42f3b56fd03c7c23"
+    }
+  },
+  "submission": {
+    "schema_version": 1,
+    "provider": "github",
+    "repository": "kjanat/actionlint-plugin-shuck",
+    "tag": "v0.1.3",
+    "asset": "plugin.wasm",
+    "sha256": "d016f7ccdf3c383f2f3128868a576b834e1623c0edf246ba991c27d763bef170",
+    "kind": "component"
+  },
+  "receipt": {
+    "schema_version": 1,
+    "id": "5a7922d3-b286-464e-adfd-ca12787a4eeb",
+    "submission": {
+      "schema_version": 1,
+      "provider": "github",
+      "repository": "kjanat/actionlint-plugin-shuck",
+      "tag": "v0.1.3",
+      "asset": "plugin.wasm",
+      "sha256": "d016f7ccdf3c383f2f3128868a576b834e1623c0edf246ba991c27d763bef170",
+      "kind": "component"
+    },
+    "identity": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "repo:kjanat@6353477/actionlint-plugin-shuck@1449840625:ref:refs/tags/v0.1.3",
+      "repository_id": "1449840625",
+      "owner_id": "6353477",
+      "repository": "kjanat/actionlint-plugin-shuck",
+      "ref": "refs/tags/v0.1.3",
+      "commit": "1a4a1997f77683e37f93ddd44fea782169204cf3",
+      "workflow": "kjanat/actionlint-plugin-shuck/.github/workflows/release.yml@refs/tags/v0.1.3",
+      "run_id": "47003356183:1"
+    },
+    "authorized_at": "2026-12-03T00:35:02Z"
+  },
+  "owner_id": 6353477,
+  "upstream_immutable": true,
+  "repository_id": 1449840625,
+  "release_id": 462903744,
+  "asset_id": 824782270,
+  "commit": "1a4a1997f77683e37f93ddd44fea782169204cf3",
+  "url": "https://github.com/kjanat/actionlint-plugin-shuck/releases/download/v0.1.3/plugin.wasm",
+  "published_at": "2026-12-03T00:35:01Z",
+  "accepted_at": "2026-12-03T00:36:11.560422788Z"
+}
