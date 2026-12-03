@@ -155,7 +155,7 @@ describe('Pending action-bump deployment review recheck', () => {
 		}]);
 		expect(holdStore.listPendingHolds()).toEqual([]);
 		expect(logs).toEqual([
-			JSON.stringify({ event: 'action-bump-deployment-review-succeeded', run: '5678', state: 'approved' }),
+			JSON.stringify({ event: 'action-bump-deployment-review-enqueued', run: '5678', state: 'approved' }),
 		]);
 	});
 
@@ -194,14 +194,15 @@ describe('Pending action-bump deployment review recheck', () => {
 		]);
 	});
 
-	test('It logs and drops a hold when the review submission fails after the deadline.', async () => {
-		const { holdStore, recheck } = recheckHarness(new Error('secret upstream text'));
+	test('It keeps the expired hold and schedules another alarm when the verdict enqueue fails.', async () => {
+		const { holdStore, recheck, scheduledAlarms } = recheckHarness(new Error('secret upstream text'));
 		holdStore.holdUnlessAlreadyHeld(hold());
 		await recheck(1, 2900);
-		expect(holdStore.listPendingHolds()).toEqual([]);
+		expect(holdStore.listPendingHolds()).toEqual([hold()]);
+		expect(scheduledAlarms).toEqual([2960000]);
 		expect(logs).toEqual([
 			JSON.stringify({
-				event: 'action-bump-deployment-review-dropped',
+				event: 'action-bump-deployment-review-retrying',
 				run: '5678',
 				state: 'rejected',
 				failure: { code: 'unexpected' },

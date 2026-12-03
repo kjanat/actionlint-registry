@@ -5,6 +5,7 @@ import { createHmac, generateKeyPairSync } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Request as RuntimeRequest } from 'miniflare';
 import { Miniflare, Response } from 'miniflare';
+import { waitForDeploymentReview } from './wait-for-deployment-review.ts';
 import { wasmModules } from './runtime-wasm-modules.ts';
 
 const bundle = await readFile('.dry-run/index.js', 'utf8');
@@ -20,6 +21,7 @@ const { privateKey } = generateKeyPairSync('rsa', {
 const actionBumpDeploymentReviewHoldsProbe = `
 import registryWorker, { ActionBumpDeploymentReviewHolds } from "./index.js";
 export default {
+	queue: registryWorker.queue,
 	fetch(request, env) {
 		if (new URL(request.url).pathname === "/probe/action-bump-deployment-review-holds") {
 			return env.ACTION_BUMP_DEPLOYMENT_REVIEW_HOLDS.getByName("action-bump-deployment-review-holds-v1").fetch(request);
@@ -28,7 +30,11 @@ export default {
 	},
 };
 export class ActionBumpDeploymentReviewHoldsProbe extends ActionBumpDeploymentReviewHolds {
-	async fetch() {
+	async fetch(request) {
+		if (request.method === "POST") {
+			this.ctx.storage.sql.exec("UPDATE pending_action_bump_deployment_review_holds SET hold_deadline_epoch_seconds = 1");
+			await this.alarm();
+		}
 		return Response.json({
 			holds: this.ctx.storage.sql.exec(
 				"SELECT workflow_run_id, required_action_major_version_of_run FROM pending_action_bump_deployment_review_holds",
@@ -47,6 +53,7 @@ const runtime = new Miniflare({
 		config: {
 			name: 'registry-action-bump-deployment-review-test',
 			compatibilityDate: '2026-10-18',
+			triggers: [{ type: 'queue', name: 'actionlint-registry-deployment-reviews', maxBatchSize: 1 }],
 			manifest: {
 				mainModule: 'probe.js',
 				modules: {
@@ -57,6 +64,7 @@ const runtime = new Miniflare({
 			},
 			exports: { ActionBumpDeploymentReviewHoldsProbe: { type: 'durable-object', storage: 'sqlite' } },
 			env: {
+				DEPLOYMENT_REVIEWS: { type: 'queue', name: 'actionlint-registry-deployment-reviews' },
 				ACTION_BUMP_DEPLOYMENT_REVIEW_HOLDS: {
 					type: 'durable-object',
 					worker: 'registry-action-bump-deployment-review-test',
@@ -122,7 +130,7 @@ async function deliverActionBumpDeploymentProtectionRule(run: string): Promise<{
 	const body = JSON.stringify({
 		action: 'requested',
 		environment: 'action-bump',
-		event: 'push',
+		event: 'workflow_dispatch',
 		sha,
 		ref: 'master',
 		deployment_callback_url:
@@ -147,13 +155,14 @@ async function deliverActionBumpDeploymentProtectionRule(run: string): Promise<{
 
 try {
 	assert.deepEqual(await deliverActionBumpDeploymentProtectionRule('5678'), {
-		status: 200,
-		result: { status: 'reviewed', state: 'approved' },
+		status: 202,
+		result: { status: 'queued' },
 	});
 	assert.deepEqual(await deliverActionBumpDeploymentProtectionRule('9012'), {
 		status: 202,
-		result: { status: 'held' },
+		result: { status: 'queued' },
 	});
+	await waitForDeploymentReview(() => callbacks.length === 1);
 	assert.deepEqual(callbacks, [{
 		run: '5678',
 		body: {
@@ -163,12 +172,33 @@ try {
 				+ 'The deployed registry worker serves action major version 1.',
 		},
 	}]);
+	await waitForDeploymentReview(async () => {
+		const response = await runtime.dispatchFetch(`${origin}/probe/action-bump-deployment-review-holds`);
+		const result = await response.json();
+		return typeof result === 'object' && result !== null && 'holds' in result && Array.isArray(result.holds)
+			&& result.holds.length === 1;
+	});
 	const holdsProbe = await runtime.dispatchFetch(`${origin}/probe/action-bump-deployment-review-holds`);
 	assert.deepEqual(await holdsProbe.json(), {
 		holds: [{ workflow_run_id: '9012', required_action_major_version_of_run: 2 }],
 		recheckAlarmArmed: true,
 	});
-	console.log('workerd action-bump deployment review approve and hold passed');
+	const release = await runtime.dispatchFetch(`${origin}/probe/action-bump-deployment-review-holds`, {
+		method: 'POST',
+	});
+	assert.equal(release.status, 200);
+	assert.deepEqual(await release.json(), { holds: [], recheckAlarmArmed: true });
+	await waitForDeploymentReview(() => callbacks.length === 2);
+	assert.deepEqual(callbacks[1], {
+		run: '9012',
+		body: {
+			environment_name: 'action-bump',
+			state: 'rejected',
+			comment: 'The deployed registry worker serves action major version 1. This run needs action major version 2. '
+				+ 'No registry worker with that version deployed within 30 minutes.',
+		},
+	});
+	console.log('workerd queued action-bump approval, hold, and expired verdict passed');
 } finally {
 	await runtime.dispose();
 }

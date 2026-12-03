@@ -38,6 +38,21 @@
       { "name": "ACTION_BUMP_DEPLOYMENT_REVIEW_HOLDS", "class_name": "ActionBumpDeploymentReviewHolds" }
     ]
   },
+  "queues": {
+    "producers": [
+      { "binding": "DEPLOYMENT_REVIEWS", "queue": "actionlint-registry-deployment-reviews" }
+    ],
+    "consumers": [
+      {
+        "queue": "actionlint-registry-deployment-reviews",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_retries": 12,
+        "retry_delay": 0,
+        "dead_letter_queue": "actionlint-registry-deployment-reviews-dlq"
+      }
+    ]
+  },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["PublicationInbox"] },
     { "tag": "v2", "new_sqlite_classes": ["ActionBumpDeploymentReviewHolds"] }
