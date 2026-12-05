@@ -7,7 +7,7 @@ toolchain go1.27.4
 tool actionlint.kjanat.dev/v2/cmd/actionlint
 
 require (
-	actionlint.kjanat.dev/v2 v2.0.0-20261128231729-90fb78066725
+	actionlint.kjanat.dev/v2 v2.0.0-20261204221718-d5c03642f2e2
 	golang.org/x/mod v0.43.0
 )
 
