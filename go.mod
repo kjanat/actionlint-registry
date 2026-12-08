@@ -2,7 +2,7 @@ module registry.actionlint.kjanat.dev
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/cli/go-gh/v2 v2.17.0
