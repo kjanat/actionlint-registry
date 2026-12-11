@@ -9,8 +9,10 @@ import (
 	"strings"
 )
 
-const baseURL = "https://plugins.actionlint.kjanat.dev/schemas/"
-const dialect = "https://json-schema.org/draft/2020-12/schema"
+const (
+	baseURL = "https://plugins.actionlint.kjanat.dev/schemas/"
+	dialect = "https://json-schema.org/draft/2020-12/schema"
+)
 
 //go:embed *.schema.json
 var files embed.FS

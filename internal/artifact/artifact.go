@@ -20,12 +20,16 @@ import (
 	"unicode/utf8"
 )
 
-const MaxDownload = 64 << 20
-const MaxModule = 128 << 20
-const MaxMetadata = 1 << 20
+const (
+	MaxDownload = 64 << 20
+	MaxModule   = 128 << 20
+	MaxMetadata = 1 << 20
+)
 
-var identifier = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,128}$`)
-var checksum = regexp.MustCompile(`^[a-f0-9]{64}$`)
+var (
+	identifier = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,128}$`)
+	checksum   = regexp.MustCompile(`^[a-f0-9]{64}$`)
+)
 
 type Declaration struct {
 	Kind          string          `json:"kind"`

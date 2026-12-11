@@ -26,7 +26,6 @@ func TestStrictSubmission(t *testing.T) {
 			}
 		})
 	}
-
 }
 
 func TestSharedReceiptFixture(t *testing.T) {
