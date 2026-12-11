@@ -17,13 +17,17 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-const exportFiles = ".registry-export-files.json"
-const siteFiles = ".registry-site-files.json"
+const (
+	exportFiles = ".registry-export-files.json"
+	siteFiles   = ".registry-site-files.json"
+)
 
-const exportWorkSuffix = ".registry-export"
-const longExportWorkPrefix = ".registry-export-long-"
-const exportLock = "publish.lock"
-const lockContents = "actionlint-registry export v1\n"
+const (
+	exportWorkSuffix     = ".registry-export"
+	longExportWorkPrefix = ".registry-export-long-"
+	exportLock           = "publish.lock"
+	lockContents         = "actionlint-registry export v1\n"
+)
 
 func replaceExport(directory string, build func(string) error) error {
 	return publishExport(directory, build, exchangeExport, os.Rename)

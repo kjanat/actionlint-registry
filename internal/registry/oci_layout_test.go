@@ -36,8 +36,10 @@ func writeOCILayout(t *testing.T, variants ...[]byte) (string, string, map[strin
 	if err := json.Unmarshal(root, &document); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteJSON(filepath.Join(directory, "index.json"), ociDocument{SchemaVersion: 2, MediaType: ociIndex,
-		Manifests: []ociDescriptor{descriptor(document.MediaType, root)}}); err != nil {
+	if err := WriteJSON(filepath.Join(directory, "index.json"), ociDocument{
+		SchemaVersion: 2, MediaType: ociIndex,
+		Manifests: []ociDescriptor{descriptor(document.MediaType, root)},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(directory, "oci-layout"), []byte(`{"imageLayoutVersion":"1.0.0"}`), 0o600); err != nil {
