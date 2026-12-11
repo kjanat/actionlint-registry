@@ -68,6 +68,7 @@ func safePath(path string) error {
 	}
 	return nil
 }
+
 func readRecord(path string, target any) (err error) {
 	if err = safePath(path); err != nil {
 		return err
@@ -93,6 +94,7 @@ func readRecord(path string, target any) (err error) {
 	}
 	return jsonv2.Unmarshal(data, target, jsonv2.RejectUnknownMembers(true))
 }
+
 func (s Store) Load() (Index, error) {
 	index := EmptyIndex()
 	if err := safePath(s.Directory); err != nil {
@@ -263,6 +265,7 @@ func (s Store) merge(candidate Index, beforeWrite func(current, merged Index, wr
 	}
 	return nil
 }
+
 func (s Store) createPlugin(path string, entry Entry, writes *mergeWrites) (err error) {
 	temp, err := os.MkdirTemp(s.Directory, ".plugin-")
 	if err != nil {

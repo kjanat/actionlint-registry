@@ -20,9 +20,11 @@ import (
 	results "actionlint.kjanat.dev/v2/internal/results"
 )
 
-const sampleWorkflow = "name: Registry smoke\non: push\njobs:\n  smoke:\n    runs-on: ubuntu-latest\n    steps:\n      - id: sample\n        shell: bash\n        run: |\n          printf '%s\\n' $value\n"
-const emptyWorkflow = "name: Registry empty\non: push\njobs: {}\n"
-const samplePath = "registry-smoke.yml"
+const (
+	sampleWorkflow = "name: Registry smoke\non: push\njobs:\n  smoke:\n    runs-on: ubuntu-latest\n    steps:\n      - id: sample\n        shell: bash\n        run: |\n          printf '%s\\n' $value\n"
+	emptyWorkflow  = "name: Registry empty\non: push\njobs: {}\n"
+	samplePath     = "registry-smoke.yml"
+)
 
 var componentOptions = component.Options{ReservedRules: checking.BuiltinRuleNames(), Timeout: callTimeout, MemoryPages: 1024}
 
