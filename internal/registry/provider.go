@@ -34,6 +34,7 @@ type GitLab struct{ client *http.Client }
 func NewGitLab() *GitLab {
 	return &GitLab{client: &http.Client{Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("GitLab redirect refused") }}}
 }
+
 func releaseURL(s Submission, id int64) string {
 	if s.IsOCI() {
 		return s.Artifact.Reference()
@@ -43,6 +44,7 @@ func releaseURL(s Submission, id int64) string {
 	}
 	return "https://gitlab.com/api/v4/projects/" + strconv.FormatInt(id, 10) + "/packages/generic/actionlint-plugin/" + url.PathEscape(s.Tag) + "/" + url.PathEscape(s.AssetName())
 }
+
 func (g *GitLab) get(ctx context.Context, path string, value any) (err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://gitlab.com/api/v4/"+path, nil)
 	if err != nil {
@@ -65,6 +67,7 @@ func (g *GitLab) get(ctx context.Context, path string, value any) (err error) {
 	}
 	return json.Unmarshal(data, value)
 }
+
 func (g *GitLab) ResolveRelease(ctx context.Context, s Submission) (Release, error) {
 	if err := s.Validate(); err != nil {
 		return Release{}, err
@@ -131,6 +134,7 @@ func (g *GitLab) ResolveRelease(ctx context.Context, s Submission) (Release, err
 	entry := Entry{Submission: s, RepositoryID: project.ID, OwnerID: project.Namespace.ID, Commit: release.Commit.ID, PublishedAt: release.ReleasedAt, URL: releaseURL(s, project.ID)}
 	return Release{Entry: entry, DownloadURL: entry.URL}, nil
 }
+
 func (g *GitLab) DownloadRelease(ctx context.Context, s Submission, r Release, path string) (err error) {
 	if r.DownloadURL != releaseURL(s, r.Entry.RepositoryID) {
 		return errors.New("invalid GitLab package URL")

@@ -25,12 +25,14 @@ func leb(value int) []byte {
 		}
 	}
 }
+
 func custom(name string, data []byte) []byte {
 	section := append(leb(len(name)), []byte(name)...)
 	section = append(section, data...)
 	result := append([]byte{0}, leb(len(section))...)
 	return append(result, section...)
 }
+
 func declarationJSON(kind string) []byte {
 	contract := `"abi_version":999,"transport":"wasm-core-json"`
 	if kind == "component" {
@@ -38,6 +40,7 @@ func declarationJSON(kind string) []byte {
 	}
 	return []byte(`{"metadata_version":1,"id":"example","name":"Example","description":"A plugin","license":"MIT","repository":"https://github.com/owner/plugin","plugin_version":"1.0.0",` + contract + `,"descriptor":{"requires":{"future":"shape"}},"future":{"number":9007199254740993,"descriptor":{"new-fact":true}}}`)
 }
+
 func wasm(kind string, data []byte) []byte {
 	header := []byte{0, 97, 115, 109, 1, 0, 0, 0}
 	if kind == "component" {
@@ -45,6 +48,7 @@ func wasm(kind string, data []byte) []byte {
 	}
 	return append(header, custom("actionlint.plugin", data)...)
 }
+
 func inspectBytes(t *testing.T, data []byte) (Declaration, error) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "plugin.wasm")
@@ -86,6 +90,7 @@ func TestAcceptedLegacyRecordsRemainValid(t *testing.T) {
 		t.Fatal("accepted a record declaring both checksum fields")
 	}
 }
+
 func TestUnknownContractsRemainDeclarations(t *testing.T) {
 	for _, kind := range []string{"core", "component"} {
 		t.Run(kind, func(t *testing.T) {
@@ -124,6 +129,7 @@ func TestUnknownContractsRemainDeclarations(t *testing.T) {
 		})
 	}
 }
+
 func TestMalformedDeclarationsRejected(t *testing.T) {
 	valid := wasm("core", declarationJSON("core"))
 	for name, data := range map[string][]byte{
