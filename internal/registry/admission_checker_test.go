@@ -19,6 +19,7 @@ func fakeChecker(t *testing.T, digest, outcome, checks, detail string) string {
 	checker, _ := shellChecker(t, 1, report)
 	return checker
 }
+
 func TestAdmissionRejectsFailedCompatibility(t *testing.T) {
 	digest := sampleReceipt().Submission.Digest()
 	for name, test := range map[string]struct {
