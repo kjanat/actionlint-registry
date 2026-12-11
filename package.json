@@ -14,7 +14,7 @@
     },
     "catalogs": {
       "site": {
-        "playwright": "1.65.1",
+        "playwright": "1.66.0",
         "preact": "11.2.0",
         "preact-render-to-string": "6.8.3",
         "effect": "4.2.1"

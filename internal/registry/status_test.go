@@ -16,8 +16,10 @@ func statusFixture(entry Entry, state ReleaseState) ReleaseStatus {
 		Version: entry.Submission.Tag, SHA256: entry.Submission.SHA256, Status: state,
 		Reason:    "Administrator reviewed publisher request",
 		ChangedAt: time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC),
-		Actor: StatusActor{Kind: "registry-admin", ID: "123", Name: "maintainer",
-			Workflow: "owner/registry/.github/workflows/status.yml@refs/heads/master", RunID: "100:1"},
+		Actor: StatusActor{
+			Kind: "registry-admin", ID: "123", Name: "maintainer",
+			Workflow: "owner/registry/.github/workflows/status.yml@refs/heads/master", RunID: "100:1",
+		},
 	}
 }
 
