@@ -14,8 +14,10 @@ import (
 // reserved for legacy schema_version 1 submissions.
 type Distribution struct{ kind, name, digest, reference string }
 
-var ociRepositoryPattern = regexp.MustCompile(`^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*$`)
-var ociHostPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$`)
+var (
+	ociRepositoryPattern = regexp.MustCompile(`^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*$`)
+	ociHostPattern       = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$`)
+)
 
 func validOCIPort(port string) bool {
 	if port == "" {
@@ -114,6 +116,7 @@ func (s Submission) Digest() string {
 	}
 	return s.SHA256
 }
+
 func (s Submission) AssetName() string {
 	if s.SchemaVersion == 2 {
 		return s.Artifact.name
