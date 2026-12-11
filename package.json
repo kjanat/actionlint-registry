@@ -23,7 +23,7 @@
         "jose": "6.2.19",
         "git-remote-refs": "0.2.0",
         "miniflare": "5.20261019.2-beta",
-        "wrangler": "4.170.0"
+        "wrangler": "4.173.1"
       }
     }
   },
