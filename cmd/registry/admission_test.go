@@ -186,8 +186,10 @@ func TestAdmissionDeltaAndPublicationConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	published := filepath.Join(root, "published")
-	if err = run(t.Context(), []string{"merge", "--store", filepath.Join(published, "plugins"), "--candidate", filepath.Join(root, "accepted/candidate/plugins"),
-		"--compatibility", filepath.Join(published, "compatibility"), "--candidate-compatibility", filepath.Join(root, "accepted/candidate/compatibility")}); err != nil {
+	if err = run(t.Context(), []string{
+		"merge", "--store", filepath.Join(published, "plugins"), "--candidate", filepath.Join(root, "accepted/candidate/plugins"),
+		"--compatibility", filepath.Join(published, "compatibility"), "--candidate-compatibility", filepath.Join(root, "accepted/candidate/compatibility"),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	merged, err := (registry.Store{Directory: filepath.Join(published, "plugins")}).Load()
@@ -210,13 +212,17 @@ func TestAdmissionDeltaAndPublicationConflict(t *testing.T) {
 		git("add", ".")
 		git("-c", "user.name=Registry", "-c", "user.email=registry@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "Publish accepted records")
 		retryCandidate := filepath.Join(root, "retry")
-		if err := run(t.Context(), []string{"admit", "--receipt", receiptPath, "--store", filepath.Join(published, "plugins"),
+		if err := run(t.Context(), []string{
+			"admit", "--receipt", receiptPath, "--store", filepath.Join(published, "plugins"),
 			"--candidate", filepath.Join(retryCandidate, "plugins"), "--compatibility", filepath.Join(retryCandidate, "compatibility"),
-			"--checker", filepath.Join(root, "registry-checker")}); err != nil {
+			"--checker", filepath.Join(root, "registry-checker"),
+		}); err != nil {
 			t.Fatal(err)
 		}
-		if err := run(t.Context(), []string{"merge", "--store", filepath.Join(published, "plugins"), "--candidate", filepath.Join(retryCandidate, "plugins"),
-			"--compatibility", filepath.Join(published, "compatibility"), "--candidate-compatibility", filepath.Join(retryCandidate, "compatibility")}); err != nil {
+		if err := run(t.Context(), []string{
+			"merge", "--store", filepath.Join(published, "plugins"), "--candidate", filepath.Join(retryCandidate, "plugins"),
+			"--compatibility", filepath.Join(published, "compatibility"), "--candidate-compatibility", filepath.Join(retryCandidate, "compatibility"),
+		}); err != nil {
 			t.Fatal(err)
 		}
 		git("add", ".")
@@ -260,8 +266,10 @@ func recheckReleaseWithStoredDate(t *testing.T, root, storePath string, entry re
 		t.Fatal(err)
 	}
 	const stored = "2026-12-10"
-	seed := compatibility.Evidence{Report: compatibility.Report{SchemaVersion: 2, ArtifactSHA256: entry.Submission.SHA256, Host: compatibility.Host{Name: "actionlint", Revision: "earlier"}, Policy: "actionlint-smoke/1", Outcome: "passed", Checks: []string{"metadata-v1"}, RunnerAsOf: stored},
-		CheckerSHA256: strings.Repeat("a", 64), ObservedAt: time.Now().UTC().Add(-time.Hour)}
+	seed := compatibility.Evidence{
+		Report:        compatibility.Report{SchemaVersion: 2, ArtifactSHA256: entry.Submission.SHA256, Host: compatibility.Host{Name: "actionlint", Revision: "earlier"}, Policy: "actionlint-smoke/1", Outcome: "passed", Checks: []string{"metadata-v1"}, RunnerAsOf: stored},
+		CheckerSHA256: strings.Repeat("a", 64), ObservedAt: time.Now().UTC().Add(-time.Hour),
+	}
 	if err = (registry.EvidenceStore{Directory: compatibilityPath}).Add(index, seed); err != nil {
 		t.Fatal(err)
 	}
