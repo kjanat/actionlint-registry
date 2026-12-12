@@ -322,6 +322,7 @@ type processReleaseProvider struct {
 func (p processReleaseProvider) ResolveRelease(context.Context, Submission) (Release, error) {
 	return Release{Entry: p.entry}, nil
 }
+
 func (p processReleaseProvider) DownloadRelease(_ context.Context, _ Submission, _ Release, path string) error {
 	return os.WriteFile(path, p.data, 0o600)
 }
@@ -388,6 +389,7 @@ type ociReleaseProvider struct{ entry Entry }
 func (p ociReleaseProvider) ResolveRelease(context.Context, Submission) (Release, error) {
 	return Release{Entry: p.entry}, nil
 }
+
 func (p ociReleaseProvider) DownloadRelease(context.Context, Submission, Release, string) error {
 	return errors.New("OCI must not download a release asset")
 }

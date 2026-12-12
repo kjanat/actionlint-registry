@@ -57,8 +57,10 @@ func validateScriptEngine(ctx context.Context, plugin *component.Plugin, metadat
 	return roleEvidence{rules: names, checks: []string{"script-engine", "rule-descriptors", "application-registration", "default-config", "repeated-sample", "diagnostic-ranges"}}, nil
 }
 
-const runnerWorkflow = "name: Registry runner smoke\non: push\njobs:\n  smoke:\n    runs-on: registry-smoke\n    steps:\n      - run: echo ok\n"
-const runnerScope = "registry-smoke"
+const (
+	runnerWorkflow = "name: Registry runner smoke\non: push\njobs:\n  smoke:\n    runs-on: registry-smoke\n    steps:\n      - run: echo ok\n"
+	runnerScope    = "registry-smoke"
+)
 
 func checkRunnerProvider(ctx context.Context, registration runnerapi.Registration, declared *runnerDeclaration, asOf lifecycle.Date) (roleEvidence, error) {
 	descriptor := registration.Provider.RunnerDescriptor()
@@ -80,8 +82,11 @@ func checkRunnerProvider(ctx context.Context, registration runnerapi.Registratio
 	// a valid answer for each selector, without fetching resources during analysis.
 	for _, target := range descriptor.Targets {
 		options := checking.Options{
-			Runners: runnerapi.Options{AsOf: asOf, Target: target, Provider: descriptor.Name, Scope: runnerScope,
-				Snapshot: runnerapi.RunnerSnapshot{Scope: runnerScope, Freshness: runnerapi.Missing}, Providers: []runnerapi.Registration{registration}}}
+			Runners: runnerapi.Options{
+				AsOf: asOf, Target: target, Provider: descriptor.Name, Scope: runnerScope,
+				Snapshot: runnerapi.RunnerSnapshot{Scope: runnerScope, Freshness: runnerapi.Missing}, Providers: []runnerapi.Registration{registration},
+			},
+		}
 		for attempt := range 2 {
 			if _, err := checking.Analyze(ctx, options, []workspace.InputFile{{Path: samplePath, Content: []byte(runnerWorkflow)}}); err != nil {
 				return roleEvidence{}, fmt.Errorf("runner invocation %d: %w", attempt+1, err)
