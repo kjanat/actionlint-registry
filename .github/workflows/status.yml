@@ -51,25 +51,19 @@ jobs:
       - name: Install registry tooling
         run: bun install --frozen-lockfile
       - name: Authorize administrator and record trusted actor
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bun tools/registry-cli/cli.ts status-actor --output "$RUNNER_TEMP/status-actor.json"
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: bun tools/registry-cli/cli.ts status-actor --output "${RUNNER_TEMP}/status-actor.json"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with: { go-version-file: go.mod, cache: false }
       - name: Append audited status event
         env:
-          PLUGIN: ${{ inputs.plugin }}
-          VERSION: ${{ inputs.version }}
-          SHA256: ${{ inputs.sha256 }}
-          STATUS: ${{ inputs.status }}
-          REASON: ${{ inputs.reason }}
-          REPLACEMENT: ${{ inputs.replacement }}
+          ${{ insert }}: ${{ inputs }}
         run: |
           go run ./cmd/registry status \
-            --plugin "$PLUGIN" --version "$VERSION" --sha256 "$SHA256" \
-            --status "$STATUS" --reason "$REASON" --replacement "$REPLACEMENT" \
-            --actor-file "$RUNNER_TEMP/status-actor.json"
-          go run ./cmd/registry export --output "$RUNNER_TEMP/status-catalogue"
+            --plugin "${plugin}" --version "${version}" --sha256 "${sha256}" \
+            --status "${status}" --reason "${reason}" --replacement "${replacement}" \
+            --actor-file "${RUNNER_TEMP}/status-actor.json"
+          go run ./cmd/registry export --output "${RUNNER_TEMP}/status-catalogue"
       - name: Create registry bot installation token
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
@@ -84,12 +78,12 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
         run: |
-          if [[ ! "$APP_SLUG" =~ ^[a-z0-9-]+$ ]]; then
+          if [[ ! "${APP_SLUG}" =~ ^[a-z0-9-]+$ ]]; then
             printf '%s\n' 'Invalid registry App slug.' >&2
             exit 1
           fi
           bot_id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
-          if [[ ! "$bot_id" =~ ^[0-9]+$ ]]; then
+          if [[ ! "${bot_id}" =~ ^[0-9]+$ ]]; then
             printf '%s\n' 'Invalid registry bot ID.' >&2
             exit 1
           fi

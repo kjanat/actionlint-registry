@@ -190,8 +190,10 @@ func validateCore(ctx context.Context, path string) (result Result, err error) {
 			return result, errors.New("ruff smoke sample did not report F821")
 		}
 	}
-	return Result{Kind: "core", PluginID: metadata.ID, PluginVersion: metadata.PluginVersion, Rules: names,
-		Checks: []string{"host-abi", "metadata-v1", "rule-descriptors", "cli-registration", "default-config", "repeated-sample", "diagnostic-ranges"}, HostCommit: HostCommit}, nil
+	return Result{
+		Kind: "core", PluginID: metadata.ID, PluginVersion: metadata.PluginVersion, Rules: names,
+		Checks: []string{"host-abi", "metadata-v1", "rule-descriptors", "cli-registration", "default-config", "repeated-sample", "diagnostic-ranges"}, HostCommit: HostCommit,
+	}, nil
 }
 
 // The public host exposes LoadEngine, but not localapp.configure or the CLI's

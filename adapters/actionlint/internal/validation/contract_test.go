@@ -11,9 +11,11 @@ import (
 	"actionlint.kjanat.dev/v2/internal/plugins/pluginexecution/component"
 )
 
-const componentContractDigest = "287f569cb6587a23f2195f9d8398f370c32a2b21deed1fac42f3b56fd03c7c23"
-const scriptContractDigest = "c20d7e9e516166576fdf19bfd86e0843838179b12ad55350c33db8d04c2eaa9b"
-const runnerContractDigest = "2a995ebe267d4d5df5664c0f6f48b40cc770116ef9375935f26f3a648652df9f"
+const (
+	componentContractDigest = "287f569cb6587a23f2195f9d8398f370c32a2b21deed1fac42f3b56fd03c7c23"
+	scriptContractDigest    = "c20d7e9e516166576fdf19bfd86e0843838179b12ad55350c33db8d04c2eaa9b"
+	runnerContractDigest    = "2a995ebe267d4d5df5664c0f6f48b40cc770116ef9375935f26f3a648652df9f"
+)
 
 // ShellCheck vendors the same analyzer types with older documentation comments.
 // Both source digests must reach type validation, including incompatible exports.
