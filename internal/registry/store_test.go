@@ -27,6 +27,7 @@ func acceptedFixture(t *testing.T) Entry {
 	}
 	return entry
 }
+
 func TestReceiptBindingBeforeValidation(t *testing.T) {
 	for name, mutate := range map[string]func(*Receipt){
 		"missing":    func(r *Receipt) { *r = Receipt{} },
@@ -51,6 +52,7 @@ func TestReceiptBindingBeforeValidation(t *testing.T) {
 		})
 	}
 }
+
 func TestStoreAndCatalogIsolation(t *testing.T) {
 	entry := acceptedFixture(t)
 	index := EmptyIndex()
@@ -98,6 +100,7 @@ func TestStoreAndCatalogIsolation(t *testing.T) {
 		t.Fatal("accepted mismatched version path")
 	}
 }
+
 func TestMergeValidatesWholeDeltaBeforeWriting(t *testing.T) {
 	entry := acceptedFixture(t)
 	invalid := entry
@@ -122,6 +125,7 @@ func TestMergeRejectsUnreadableRecordBeforeWriting(t *testing.T) {
 		t.Fatal("oversized record mutated store")
 	}
 }
+
 func TestStoreRejectsSymlink(t *testing.T) {
 	parent := t.TempDir()
 	link := filepath.Join(parent, "linked")
@@ -132,6 +136,7 @@ func TestStoreRejectsSymlink(t *testing.T) {
 		t.Fatal("symlink store accepted")
 	}
 }
+
 func TestGitLabPublication(t *testing.T) {
 	submission := sampleSubmission()
 	submission.Provider = "gitlab"

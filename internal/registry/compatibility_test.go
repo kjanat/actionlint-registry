@@ -211,6 +211,7 @@ func TestCompatibilityEvidenceDoesNotRewriteRelease(t *testing.T) {
 		t.Fatal("altered host identity accepted at original path")
 	}
 }
+
 func TestUnknownABIIsUntestedWithoutReports(t *testing.T) {
 	entry := acceptedFixture(t)
 	index := EmptyIndex()
@@ -229,6 +230,7 @@ func TestUnknownABIIsUntestedWithoutReports(t *testing.T) {
 		t.Fatal("unknown contract was presented as tested")
 	}
 }
+
 func TestLegacyRecordsRetainTheirOriginalBytes(t *testing.T) {
 	entry := acceptedFixture(t)
 	declared := entry.Artifact
@@ -264,6 +266,7 @@ func TestLegacyRecordsRetainTheirOriginalBytes(t *testing.T) {
 		t.Fatal("historical record changed")
 	}
 }
+
 func TestRegistryHasNoHostSDKDependency(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "./cmd/registry")
 	cmd.Dir = "../.."
@@ -277,6 +280,7 @@ func TestRegistryHasNoHostSDKDependency(t *testing.T) {
 		}
 	}
 }
+
 func TestCompatibilityReportStrictProtocol(t *testing.T) {
 	v1 := observation(acceptedFixture(t), "passed").Report
 	v2 := v1
