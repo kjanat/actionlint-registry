@@ -108,8 +108,10 @@ func exportCandidate(ctx context.Context, input, output string, existing Index, 
 	name := repositoryName
 	provider, repository, ok := strings.Cut(name, ".com/")
 	version := "v" + strings.TrimPrefix(declaration.PluginVersion, "v")
-	submission := Submission{SchemaVersion: 1, Provider: provider, Repository: repository,
-		Tag: version, Asset: "plugin" + extension, SHA256: checksum, Kind: declaration.Kind}
+	submission := Submission{
+		SchemaVersion: 1, Provider: provider, Repository: repository,
+		Tag: version, Asset: "plugin" + extension, SHA256: checksum, Kind: declaration.Kind,
+	}
 	if oci {
 		submission.SchemaVersion, submission.Artifact = 2, distribution
 		submission.Asset, submission.SHA256 = "", ""

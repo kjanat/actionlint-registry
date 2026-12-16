@@ -45,6 +45,7 @@ func main() {
 		os.Exit(1)
 	}
 }
+
 func run(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("actionlint-checker", flag.ContinueOnError)
 	asOfFlag := flags.String("runner-as-of", "", "Runner assessment date (YYYY-MM-DD); defaults to the current UTC date")

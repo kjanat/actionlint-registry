@@ -149,7 +149,8 @@ type managedAnalyzer struct {
 func (*managedAnalyzer) Descriptor() checkinputs.Descriptor {
 	return checkinputs.Descriptor{
 		Name: "shellcheck", Description: "Exercise managed tool admission", Category: "correctness",
-		RequiredInputs: []rule.InputKind{rule.Scripts, rule.Invocations}}
+		RequiredInputs: []rule.InputKind{rule.Scripts, rule.Invocations},
+	}
 }
 
 func (*managedAnalyzer) ToolIntegration() *checkinputs.ToolIntegration {
