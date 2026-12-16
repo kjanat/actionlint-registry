@@ -58,8 +58,7 @@ jobs:
       - name: Verify authenticated release
         id: admission
         if: steps.claim.outputs.claimed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: bash scripts/validate.sh ./registry-cli admit
           --receipt handoff/receipt.json
           --store registry/plugins
@@ -100,7 +99,7 @@ jobs:
           APP_CLIENT_ID: ${{ vars.REGISTRY_APP_CLIENT_ID }}
           APP_KEY_CONFIGURED: ${{ secrets.REGISTRY_APP_PRIVATE_KEY != '' }}
         run: |
-          if [[ -z "$APP_CLIENT_ID" || "$APP_KEY_CONFIGURED" != 'true' ]]; then
+          if [[ -z "${APP_CLIENT_ID}" || "${APP_KEY_CONFIGURED}" != 'true' ]]; then
             printf '%s\n' 'Registry publication requires the REGISTRY_APP_CLIENT_ID variable and REGISTRY_APP_PRIVATE_KEY secret for the installed registry GitHub App.' >&2
             exit 1
           fi
@@ -146,12 +145,12 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
         run: |
-          if [[ ! "$APP_SLUG" =~ ^[a-z0-9-]+$ ]]; then
+          if [[ ! "${APP_SLUG}" =~ ^[a-z0-9-]+$ ]]; then
             printf '%s\n' 'GitHub returned an invalid registry App slug.' >&2
             exit 1
           fi
           bot_id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
-          if [[ ! "$bot_id" =~ ^[0-9]+$ ]]; then
+          if [[ ! "${bot_id}" =~ ^[0-9]+$ ]]; then
             printf '%s\n' 'GitHub did not return a numeric user ID for the registry bot.' >&2
             exit 1
           fi
