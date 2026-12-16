@@ -195,6 +195,7 @@ func (g *GitHub) ResolveRelease(ctx context.Context, s Submission) (Release, err
 	release, _, err := g.resolvePublicationRelease(ctx, s)
 	return release, err
 }
+
 func (g *GitHub) DownloadRelease(ctx context.Context, s Submission, r Release, path string) error {
 	if r.Entry.URL != assetURL(s) || (r.DownloadURL != assetURL(s) && !strings.EqualFold(r.DownloadURL, assetURL(s))) {
 		return errors.New("invalid GitHub artifact URL")

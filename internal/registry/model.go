@@ -146,6 +146,7 @@ func issuer(provider string) string {
 	}
 	return ""
 }
+
 func (r Receipt) Validate() error {
 	if err := r.Submission.Validate(); err != nil {
 		return err
@@ -172,6 +173,7 @@ func (r Receipt) Validate() error {
 	}
 	return nil
 }
+
 func ParseReceipt(data []byte) (Receipt, error) {
 	var r Receipt
 	if len(data) > 32<<10 {
@@ -182,10 +184,12 @@ func ParseReceipt(data []byte) (Receipt, error) {
 	}
 	return r, r.Validate()
 }
+
 func key(value string) string {
 	digest := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(digest[:])
 }
+
 func (r Receipt) PluginKey() string { return key(r.Identity.Issuer + "\n" + r.Identity.RepositoryID) }
 
 // LegacyValidation preserves historical records without importing their host SDK.

@@ -515,7 +515,8 @@ func validateProcessBlobs(data []byte, blobs map[string]ociDescriptor) error {
 
 func transformDigest(transform *struct {
 	Digest string `json:"digest"`
-}) string {
+},
+) string {
 	if transform == nil {
 		return ""
 	}
