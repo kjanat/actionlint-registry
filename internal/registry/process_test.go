@@ -10,12 +10,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"registry.actionlint.kjanat.dev/internal/compatibility"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"registry.actionlint.kjanat.dev/internal/compatibility"
 )
 
 func TestCapturedOutputCannotBypassLimit(t *testing.T) {
@@ -92,6 +93,7 @@ func TestMain(m *testing.M) {
 	}
 	os.Exit(m.Run())
 }
+
 func TestCheckerFailuresNeverMutateAdmission(t *testing.T) {
 	executable, err := os.Executable()
 	if err != nil {
