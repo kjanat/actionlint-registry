@@ -19,10 +19,14 @@ func TestRebaseSubschemaKeywords(t *testing.T) {
 		value    string
 		suffix   string
 	}{
-		{[]string{"not", "if", "then", "else", "items", "contains", "additionalProperties",
-			"propertyNames", "unevaluatedProperties", "unevaluatedItems", "contentSchema"}, "%s", ""},
-		{[]string{"$defs", "definitions", "properties", "patternProperties", "dependentSchemas", "dependencies"},
-			`{"key~/part":%s}`, "/key~0~1part"},
+		{[]string{
+			"not", "if", "then", "else", "items", "contains", "additionalProperties",
+			"propertyNames", "unevaluatedProperties", "unevaluatedItems", "contentSchema",
+		}, "%s", ""},
+		{
+			[]string{"$defs", "definitions", "properties", "patternProperties", "dependentSchemas", "dependencies"},
+			`{"key~/part":%s}`, "/key~0~1part",
+		},
 		{[]string{"allOf", "anyOf", "oneOf", "prefixItems"}, `[true,%s]`, "/1"},
 	} {
 		for _, keyword := range group.keywords {
