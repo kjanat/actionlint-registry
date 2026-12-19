@@ -5,22 +5,22 @@
   "workspaces": {
     "packages": ["site", "worker"],
     "catalog": {
-      "@biomejs/biome": "2.6.10",
+      "@biomejs/biome": "2.6.11",
       "@kjanat/dreamcli": "^5.7.0",
       "@types/bun": "1.4.5",
-      "@types/node": "26.6.11",
+      "@types/node": "26.6.12",
       "runner-run": "^0.28.0",
       "typescript": "7.0.2"
     },
     "catalogs": {
       "site": {
-        "playwright": "1.65.1",
-        "preact": "11.2.0",
-        "preact-render-to-string": "6.8.3",
+        "playwright": "1.66.0",
+        "preact": "11.3.0",
+        "preact-render-to-string": "6.8.4",
         "effect": "4.2.1"
       },
       "worker": {
-        "jose": "6.2.19",
+        "jose": "6.3.1",
         "git-remote-refs": "0.2.0",
         "miniflare": "5.20261019.2-beta",
         "wrangler": "4.170.0"

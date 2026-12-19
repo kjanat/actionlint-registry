@@ -1,0 +1,31 @@
+{
+  "report": {
+    "schema_version": 3,
+    "artifact_sha256": "059450bf4c7c44ed9d9fb89a123bca5a3a2a7adb4d81d5b1c13db02b7d736202",
+    "host": {
+      "name": "actionlint",
+      "revision": "90fb78066725"
+    },
+    "policy": "actionlint-smoke/1",
+    "outcome": "passed",
+    "checks": [
+      "host-wit-contract",
+      "script-engine",
+      "rule-descriptors",
+      "application-registration",
+      "default-config",
+      "repeated-sample",
+      "diagnostic-ranges",
+      "embedded-metadata",
+      "static-runtime-consistency"
+    ],
+    "runner_as_of": "2026-11-25",
+    "imports": [],
+    "exports": [
+      "kjanat:actionlint/script-engine@0.2.0",
+      "kjanat:actionlint/template-effects@0.2.0"
+    ]
+  },
+  "checker_sha256": "cfdcf8aacf58eaf30d2b87c169cf0a1e8c679d530b1a1ad57fb992608156e9bd",
+  "observed_at": "2026-12-16T13:28:17.601354781Z"
+}

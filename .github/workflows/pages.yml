@@ -38,14 +38,13 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Export static registry
         id: export
-        env:
-          GH_TOKEN: ${{ github.token }}
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           go run ./cmd/registry export \
             --store registry/plugins \
             --output dist \
             --download-counts
-          printf 'timestamp=%s\n' "$(date -u +'%Y%m%dT%H%M%SZ')" >> "$GITHUB_OUTPUT"
+          printf 'timestamp=%s\n' "$(date -u +'%Y%m%dT%H%M%SZ')" >>"${GITHUB_OUTPUT}"
       - name: Build catalogue site from registry JSON
         run: bun site/cli.ts --input dist --output dist
       - name: Preserve download count observation
@@ -103,21 +102,22 @@ jobs:
           ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"
           created="${TIMESTAMP:0:4}-${TIMESTAMP:4:2}-${TIMESTAMP:6:2}T${TIMESTAMP:9:2}:${TIMESTAMP:11:2}:${TIMESTAMP:13:2}Z"
-          printf '%s' "$GH_TOKEN" | oras login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "${GH_TOKEN}" | oras login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
           gzip -n -c artifact.tar >artifact.tar.gz
-          digest="$(oras push "$image:run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT,$TIMESTAMP,latest" \
+          digest="$(oras push "${image}:run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT},${TIMESTAMP},latest" \
             --artifact-type application/vnd.github.pages.snapshot.v1 \
-            --annotation "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --annotation "org.opencontainers.image.revision=$REVISION" \
-            --annotation "org.opencontainers.image.created=$created" \
-            --annotation "dev.kjanat.actionlint.pages.run=$run_url" \
-            --annotation "dev.kjanat.actionlint.pages.artifact-id=$ARTIFACT_ID" \
+            --annotation "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --annotation "org.opencontainers.image.revision=${REVISION}" \
+            --annotation "org.opencontainers.image.created=${created}" \
+            --annotation "dev.kjanat.actionlint.pages.run=${run_url}" \
+            --annotation "dev.kjanat.actionlint.pages.artifact-id=${ARTIFACT_ID}" \
             --format go-template='{{.digest}}' \
             artifact.tar.gz:application/vnd.oci.image.layer.v1.tar+gzip)"
-          printf 'image=%s\ndigest=%s\n' "$image" "$digest" >>"$GITHUB_OUTPUT"
-          printf "Published \`%s@%s\` as \`run-%s-%s\`, \`%s\` and \`latest\`.\n" "$image" "$digest" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$TIMESTAMP" >>"$GITHUB_STEP_SUMMARY"
+          printf 'image=%s\ndigest=%s\n' "${image}" "${digest}" >>"${GITHUB_OUTPUT}"
+          printf "Published \`%s@%s\` as \`run-%s-%s\`, \`%s\` and \`latest\`.\n" \
+            "${image}" "${digest}" "${GITHUB_RUN_ID}" "${GITHUB_RUN_ATTEMPT}" "${TIMESTAMP}" >>"${GITHUB_STEP_SUMMARY}"
       - name: Create registry bot attestation token
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
