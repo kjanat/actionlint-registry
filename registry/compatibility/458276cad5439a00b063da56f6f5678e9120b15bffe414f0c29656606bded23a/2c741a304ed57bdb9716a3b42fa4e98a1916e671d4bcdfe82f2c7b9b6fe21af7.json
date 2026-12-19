@@ -1,0 +1,21 @@
+{
+  "report": {
+    "schema_version": 3,
+    "artifact_sha256": "458276cad5439a00b063da56f6f5678e9120b15bffe414f0c29656606bded23a",
+    "host": {
+      "name": "actionlint",
+      "revision": "07d2d2189c83"
+    },
+    "policy": "actionlint-smoke/1",
+    "outcome": "unsupported",
+    "checks": [],
+    "runner_as_of": "2026-11-25",
+    "detail": "contract is not supported by this checker: unprovided interface: plugin exports kjanat:actionlint/script-engine@0.1.0; this host supports kjanat:actionlint/script-engine@0.2.0 and kjanat:actionlint/script-engine@0.3.0",
+    "imports": [],
+    "exports": [
+      "kjanat:actionlint/script-engine@0.1.0"
+    ]
+  },
+  "checker_sha256": "8650715b7ae93af3c143931aab52f78cfee0e6cbb6ef50ace693cfc638e79016",
+  "observed_at": "2026-12-19T21:45:37.972488633Z"
+}
