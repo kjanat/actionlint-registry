@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import manifest from '../package.json' with { type: 'json' };
 
 const destination = resolve(process.argv[2] ?? 'npm-dist');
 await mkdir(destination, { recursive: true });
@@ -27,17 +28,27 @@ if (
 }
 const project = await mkdtemp(join(tmpdir(), 'registry-npm-'));
 try {
-	await Bun.write(join(project, 'package.json'), '{}\n');
+	await Bun.write(join(project, 'package.json'), JSON.stringify({ name: 'consumer', version: '9.9.9' }));
 	run(['npm', 'install', '--ignore-scripts', '--no-audit', '--no-fund', tarball], project);
 	const binary = join(project, 'node_modules', '.bin', 'actionlint-registry');
-	const help = run([binary, '--help'], project);
+	const help = run([binary, '--help', '--hyperlinks'], project);
 	if (!help.includes('submit') || help.includes('consume') || help.includes('status-actor')) {
 		throw new Error('Unexpected public CLI commands');
 	}
-	const submit = run([binary, 'submit', '--help'], project);
+	const submit = run([binary, 'submit', '--help', '--hyperlinks'], project);
 	if (!submit.includes('--provider') || !submit.includes('--sha256')) {
 		throw new Error('Missing public submission flags');
 	}
+	for (const output of [help, submit]) {
+		for (const link of [
+			'https://github.com/kjanat/actionlint-registry',
+			`https://www.npmjs.com/package/${manifest.name}/v/${manifest.version}`,
+		]) {
+			if (!output.includes(link)) throw new Error(`Missing help link: ${link}`);
+		}
+		if (!output.includes(manifest.version) || output.includes('9.9.9')) throw new Error('Wrong help version');
+	}
+	if (run([binary, '--version'], project).trim() !== manifest.version) throw new Error('Wrong installed version');
 	console.log(`Verified installed package: ${tarball}`);
 } finally {
 	await rm(project, { recursive: true, force: true });

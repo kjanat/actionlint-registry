@@ -49,7 +49,7 @@ Add this directive at the top of `.github/actionlint.toml` to use that schema.
 Run the public CLI directly from GitHub with Bun:
 
 ```sh
-bunx kjanat/actionlint-registry --help
+bunx 'kjanat/actionlint-registry' --help
 ```
 
 The npm package `@kjanat-actionlint/registry-tools` provides the same

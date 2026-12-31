@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 
 import { cli, command, flag } from '@kjanat/dreamcli';
+import manifest from './package.json' with { type: 'json' };
 import type { CheckOptions } from '@/actions/src/check.ts';
 import { checkCandidate, checkPublished } from '@/actions/src/check.ts';
 import { prepareFixture, verifyFixture } from '@/actions/src/fixture.ts';
@@ -495,7 +496,9 @@ const fixture = command('fixture')
 	});
 
 export const publicActionCLI = cli('actionlint-registry')
-	.description('Check candidates and publish actionlint plugins')
+	.manifest(manifest)
+	.links({ version: `https://www.npmjs.com/package/${manifest.name}/v/${manifest.version}` })
+	.help({ commandHeader: true })
 	.command(check)
 	.command(verifyInstallation)
 	.command(publish)
