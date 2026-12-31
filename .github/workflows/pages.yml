@@ -40,12 +40,12 @@ jobs:
       - name: Export static registry
         id: export
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          go run ./cmd/registry export \
-            --store registry/plugins \
-            --output dist \
-            --download-counts
-          printf 'timestamp=%s\n' "$(date -u +'%Y%m%dT%H%M%SZ')" >>"${GITHUB_OUTPUT}"
+        run: go run ./cmd/registry export
+          --store registry/plugins
+          --output dist
+          --download-counts
+          & printf 'timestamp=%s\n' "$(date -u +'%Y%m%dT%H%M%SZ')" >>"${GITHUB_OUTPUT}"
+          & wait
       - name: Build catalogue site from registry JSON
         run: bun site/cli.ts --input dist --output dist
       - name: Preserve download count observation
@@ -102,9 +102,9 @@ jobs:
           REVISION: ${{ needs.build.outputs.revision }}
           TIMESTAMP: ${{ needs.build.outputs.timestamp }}
           ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
+          run_url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"
           created="${TIMESTAMP:0:4}-${TIMESTAMP:4:2}-${TIMESTAMP:6:2}T${TIMESTAMP:9:2}:${TIMESTAMP:11:2}:${TIMESTAMP:13:2}Z"
           printf '%s' "${GH_TOKEN}" | oras login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
           gzip -n -c artifact.tar >artifact.tar.gz
