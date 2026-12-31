@@ -58,7 +58,7 @@ jobs:
         run: cp schemas/*.schema.json dist/schemas/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         id: pages-artifact
-        with: { path: dist }
+        with: { path: dist, retention-days: 90 }
 
   deploy:
     needs: build
