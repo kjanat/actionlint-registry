@@ -13,10 +13,11 @@ Choose how you want to publish:
 - **[Submit an existing release](#submit-an-existing-release)** if you already manage
   the release or OCI image yourself.
 
-Use the same reviewed registry revision for the check and publish actions. To pin
-that revision, resolve `action/v1` with
+The examples use the supported `action/v1` tag. Use the same revision for the
+check and publish actions. To pin the actions to a commit instead, resolve
+`action/v1` with
 `git ls-remote https://github.com/kjanat/actionlint-registry refs/tags/action/v1`
-and use the full commit SHA (with the comment `# action/v1` for Renovate).
+and use the returned SHA with the comment `# action/v1` for Renovate.
 
 ### Publish a Wasm release asset
 
@@ -32,11 +33,11 @@ and use the full commit SHA (with the comment `# action/v1` for Renovate).
 Add these steps to your tag workflow after checkout and packaging:
 
 ```yaml
-- uses: kjanat/actionlint-registry/check@<reviewed-commit-sha> # action/v1
+- uses: kjanat/actionlint-registry/check@action/v1
   id: candidate
   with:
     fixture: test/installation.ts
-- uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha> # action/v1
+- uses: kjanat/actionlint-registry/publish@action/v1
   with:
     sha256: ${{ steps.candidate.outputs.sha256 }}
     candidate-receipt: candidate.json
@@ -80,12 +81,12 @@ registry does not upload the image or create a release asset. Use
 `contents: read` and `id-token: write` in the release-tag workflow.
 
 ```yaml
-- uses: kjanat/actionlint-registry/check@<reviewed-commit-sha> # action/v1
+- uses: kjanat/actionlint-registry/check@action/v1
   id: candidate
   with:
     oci: ${{ vars.PLUGIN_OCI_REFERENCE }}
     fixture: test/installation.ts
-- uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha> # action/v1
+- uses: kjanat/actionlint-registry/publish@action/v1
   with:
     oci: ${{ vars.PLUGIN_OCI_REFERENCE }}
     candidate-receipt: candidate.json
@@ -117,7 +118,7 @@ jobs:
   register:
     runs-on: ubuntu-latest
     steps:
-      - uses: kjanat/actionlint-registry@<reviewed-commit-sha> # action/v1
+      - uses: kjanat/actionlint-registry@action/v1
         with:
           tag: v1.0.0
           asset: plugin.wasm
