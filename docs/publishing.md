@@ -250,13 +250,16 @@ waiting for delivery verification and the registry has recorded the exact accept
 release, the publish action can resume with a newer host. If admission has not
 accepted it and the host changed, rerun the candidate check using that host first.
 
-To observe a previous submission without submitting or uploading anything again,
-run this from an installed registry checkout:
+Check an existing submission using only its ID. Open the `status_url` from
+`publication.json` in your browser, or query the public status endpoint:
 
 ```sh
-bun tools/registry-cli/cli.ts wait --id SUBMISSION_UUID --sha256 ARTIFACT_SHA256 \
-  --receipt publication.json --timeout-seconds 1800
+curl https://registry.actionlint.kjanat.dev/v1/submissions/833fc50c-245f-4731-b1fa-78e0adc17c19
 ```
+
+Replace the example UUID with your submission ID. The response includes the
+current status and, when available, the validator run link. No credentials,
+artifact digest or local checkout are required.
 
 If a submission fails after infrastructure retries, submit identical metadata
 again with fresh publisher OIDC. If the default branch changed while admission
