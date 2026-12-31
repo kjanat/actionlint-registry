@@ -60,7 +60,7 @@ describe('public registry JSON projection', () => {
 			pluginID: 'github.com/other/repository/plugins/check',
 			identityVersion: 2,
 		}]);
-		expect(loadCatalogue(directory)).rejects.toThrow('outside its publishing repository');
+		await expect(loadCatalogue(directory)).rejects.toThrow('outside its publishing repository');
 	});
 
 	test('groups versions and follows newest publication, even when its version sorts earlier', async () => {
@@ -237,6 +237,6 @@ describe('public registry JSON projection', () => {
 				interfaces: { [field]: ['kjanat:actionlint/analyzer@0.2.0'] },
 			}],
 		}]);
-		expect(loadCatalogue(directory)).rejects.toThrow('both imports and exports or neither');
+		await expect(loadCatalogue(directory)).rejects.toThrow('both imports and exports or neither');
 	});
 });

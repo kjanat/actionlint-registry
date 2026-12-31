@@ -5,12 +5,12 @@
   "workspaces": {
     "packages": ["site", "worker"],
     "catalog": {
-      "@biomejs/biome": "2.6.11",
-      "@kjanat/dreamcli": "^5.7.0",
-      "@types/bun": "1.4.5",
+      "@biomejs/biome": "2.6.12",
+      "@kjanat/dreamcli": "^5.10.0",
+      "@types/bun": "1.5.0",
       "@types/node": "26.6.12",
       "runner-run": "^0.28.0",
-      "typescript": "7.0.2"
+      "typescript": "7.1.2"
     },
     "catalogs": {
       "site": {
@@ -41,5 +41,5 @@
     "typescript": "catalog:",
     "yaml-schema-lint": "2.1.0"
   },
-  "packageManager": "bun@1.4.5"
+  "packageManager": "bun@1.5.0"
 }
