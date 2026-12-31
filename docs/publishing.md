@@ -162,6 +162,13 @@ a draft, uploads missing files, downloads and compares every asset, then makes t
 release public and confirms its immutable status. Different bytes under an existing
 asset name are an error; reruns never replace assets.
 
+If the host changes after admission, the publish action can resume delivery when
+its registry checkout contains the exact accepted submission. It compares all
+immutable release assets with the package and polls the original submission ID.
+It does not upload files or submit the release again. The fixture must still match.
+The candidate receipt keeps the original host; `installation.json` records the host
+that actually ran the delivery checks.
+
 After admission reports `published`, the action polls the public catalogue for up
 to ten minutes for the accepted package and exact release tag. Once visible, it
 installs that version and runs the same fixture and offline checks. The delivery check uses the actual release tag, including whether it starts
