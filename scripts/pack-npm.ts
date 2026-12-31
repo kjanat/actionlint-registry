@@ -19,7 +19,7 @@ const tarball = join(destination, files[0]);
 const entries = run(['tar', '-tzf', tarball]).trim().split('\n');
 if (
 	entries.some(path =>
-		!/^package\/(?:LICENSE|README\.md|package\.json|cli\.ts|tsconfig\.json|actions\/src\/.*|registry\/plugins\/.*)$/u
+		!/^package\/(?:LICENSE|README\.md|package\.json|cli\.ts|tsconfig\.json|actions\/src\/.*)$/u
 			.test(path)
 	)
 ) {

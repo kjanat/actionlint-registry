@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { HTTPClient, HTTPError } from '@/actions/src/http.ts';
+import type { Submission } from '@/actions/src/publish.ts';
 import {
 	GitHubPublisher,
 	publishOCI,
@@ -13,7 +14,6 @@ import {
 	verifyPackage,
 	waitForPublication,
 } from '@/actions/src/publish.ts';
-import type { Submission } from '@/actions/src/publish.ts';
 
 const identifier = '12345678-1234-4234-8234-123456789abc';
 const checksum = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
@@ -255,8 +255,26 @@ test('candidate receipt must describe the artifact being published and completed
 		await writeFile(path, JSON.stringify(valid));
 		await writeFile(host, 'different host');
 		await assert.rejects(verifyCandidateReceipt(path, { ...entry, kind: 'component' }, host, behavior), /host changed/);
-		await writeFile(host, 'tested host');
+		await assert.rejects(
+			verifyCandidateReceipt(path, { ...entry, kind: 'component' }, host, behavior, join(sample.directory, 'absent')),
+			/host changed/,
+		);
+
+		const versions = join(sample.directory, 'plugin', 'versions');
+		await mkdir(versions, { recursive: true });
+		const record = join(versions, `${checksum(entry.tag)}.json`);
+		const submission = { schema_version: 1, provider: 'github', ...entry };
+		const identity = { repository_id: process.env.GITHUB_REPOSITORY_ID, commit: process.env.GITHUB_SHA };
+		const receipt = { id: identifier, submission, identity };
+		const resume = () =>
+			verifyCandidateReceipt(path, { ...entry, kind: 'component' }, host, behavior, sample.directory);
+		await writeFile(record, JSON.stringify({ submission: { ...submission, sha256: 'b'.repeat(64) }, receipt }));
+		await assert.rejects(resume(), /host changed/);
+		await writeFile(record, JSON.stringify({ submission, receipt }));
+		assert.equal(await resume(), identifier);
 		await writeFile(behavior, 'different fixture');
+		await assert.rejects(resume(), /fixture changed/);
+		await writeFile(host, 'tested host');
 		await assert.rejects(
 			verifyCandidateReceipt(path, { ...entry, kind: 'component' }, host, behavior),
 			/fixture changed/,
@@ -428,6 +446,7 @@ test('GitHub publication downloads every uploaded byte before making a draft pub
 				remote.origin,
 				remote.origin,
 			);
+			await assert.rejects(publisher.verifyPublished('owner/repo', 'v1.0.0', pkg), /immutable published release/);
 			if (corrupt) {
 				await assert.rejects(
 					publisher.publish(
@@ -463,6 +482,12 @@ test('GitHub publication downloads every uploaded byte before making a draft pub
 				);
 				assert.equal(publishes, 1);
 				assert.equal(uploads.size, pkg.files.length);
+				const before = downloads;
+				await publisher.verifyPublished('owner/repo', 'v1.0.0', pkg);
+				assert.equal(downloads - before, pkg.files.length);
+				assert.equal(publishes, 1);
+				uploads.get(1)?.bytes.fill(0);
+				await assert.rejects(publisher.verifyPublished('owner/repo', 'v1.0.0', pkg), /asset differs/);
 			}
 		} finally {
 			await remote.close();

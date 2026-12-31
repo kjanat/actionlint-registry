@@ -188,7 +188,7 @@ test('delivery requests the actual release tag without synthesizing a version pr
 		const host = join(directory, 'host');
 		const fixture = join(directory, 'fixture.ts');
 		const receipt = join(directory, 'candidate.json');
-		const hostBytes = 'host handshake';
+		const hostBytes = 'delivery host';
 		const fixtureBytes = 'export async function prepare() {}';
 		const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 		await writeFile(host, hostBytes);
@@ -199,7 +199,7 @@ test('delivery requests the actual release tag without synthesizing a version pr
 				schema_version: 1,
 				offline: true,
 				missing_cache_rejected: true,
-				host: { sha256: hash(hostBytes) },
+				host: { sha256: hash('candidate host') },
 				fixture: { sha256: hash(fixtureBytes) },
 				artifact: { repository: 'https://github.com/owner/repo', plugin_version: 'v1.0.0', sha256: 'a'.repeat(64) },
 			}),
@@ -215,7 +215,10 @@ test('delivery requests the actual release tag without synthesizing a version pr
 					report: join(directory, 'delivery.json'),
 					tag,
 				}, async (binary, args, cwd, env, expected) => {
-					if (args[0] === 'version') return JSON.stringify({ version: 'test host' });
+					if (args[0] === 'version') {
+						assert.equal(await readFile(binary, 'utf8'), hostBytes);
+						return JSON.stringify({ version: 'test host' });
+					}
 					if (args[0] === 'plugin') {
 						assert.deepEqual(args, ['plugin', 'install', 'github.com/owner/repo', '--version', tag, '--json']);
 						installs++;

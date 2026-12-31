@@ -14,8 +14,7 @@
   "files": [
     "cli.ts",
     "actions/src",
-    "tsconfig.json",
-    "registry/plugins"
+    "tsconfig.json"
   ],
   "workspaces": {
     "packages": [
