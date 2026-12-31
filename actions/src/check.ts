@@ -139,8 +139,8 @@ export async function checkPublished(
 	) {
 		throw new Error('Delivery fixture differs from the tested candidate');
 	}
-	if (object(receipt.host).sha256 !== sha256(await readFile(options.actionlint))) {
-		throw new Error('Delivery host differs from the tested candidate');
+	if (!/^[0-9a-f]{64}$/.test(string(object(receipt.host).sha256, 'candidate host digest'))) {
+		throw new Error('Invalid candidate host digest');
 	}
 	const artifact = object(receipt.artifact);
 	if (

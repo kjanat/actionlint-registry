@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { openAsBlob } from 'node:fs';
 import { appendFile, lstat, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 const registryOrigin = 'https://registry.actionlint.kjanat.dev';
 const filePattern = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;
@@ -288,6 +289,14 @@ export class GitHubPublisher {
 		return missing;
 	}
 
+	async verifyPublished(repository: string, tag: string, pkg: Package): Promise<void> {
+		const existing = await this.findRelease(repository, tag);
+		if (!existing?.immutable || existing.draft) {
+			throw new Error('Delivery retry requires an immutable published release');
+		}
+		await this.compare(repository, existing, pkg);
+	}
+
 	async publish(
 		repository: string,
 		tag: string,
@@ -393,7 +402,8 @@ export async function verifyCandidateReceipt(
 	entry: Submission,
 	actionlint: string,
 	fixturePath: string,
-): Promise<void> {
+	store = join(import.meta.dir, '../../registry/plugins'),
+): Promise<string | undefined> {
 	const value: unknown = JSON.parse(await readFile(path, 'utf8'));
 	const receipt = object(value);
 	const artifact = object(receipt.artifact);
@@ -432,19 +442,44 @@ export async function verifyCandidateReceipt(
 			'Candidate receipt does not match this release or lacks successful installation and offline checks',
 		);
 	}
-	for (
-		const [file, expected, label] of [
-			[actionlint, host.sha256, 'host'],
-			[fixturePath, fixture.sha256, 'fixture'],
-		]
-	) {
-		if (typeof file !== 'string') throw new Error('Missing verification file');
+	async function digestOf(file: string) {
 		const hash = createHash('sha256');
 		for await (const chunk of (await openAsBlob(file)).stream()) hash.update(chunk);
-		if (hash.digest('hex') !== expected) {
-			throw new Error(`Candidate ${label} changed since verification`);
-		}
+		return hash.digest('hex');
 	}
+	if (await digestOf(fixturePath) !== fixture.sha256) throw new Error('Candidate fixture changed since verification');
+	if (await digestOf(actionlint) === host.sha256) return;
+
+	// A new host may verify delivery, but must never authorize a new publication.
+	if ('asset' in entry || entry.artifact.type === 'release-asset') {
+		const id = await acceptedSubmission(entry, store);
+		if (id) return id;
+	}
+	throw new Error('Candidate host changed since verification; rerun the candidate check before publishing');
+}
+
+async function acceptedSubmission(entry: Submission, store: string): Promise<string | undefined> {
+	const tag = createHash('sha256').update(entry.tag).digest('hex');
+	const expected = submissionBody(entry, 'github');
+	for await (const path of new Bun.Glob(`*/versions/${tag}.json`).scan(store)) {
+		const record = object(JSON.parse(await readFile(join(store, path), 'utf8')));
+		if (!isDeepStrictEqual(record.submission, expected)) continue;
+		const receipt = object(record.receipt);
+		if (!isDeepStrictEqual(receipt.submission, expected)) continue;
+		const identity = object(receipt.identity);
+		if (process.env.GITHUB_REPOSITORY_ID && identity.repository_id !== process.env.GITHUB_REPOSITORY_ID) continue;
+		if (process.env.GITHUB_SHA && identity.commit !== process.env.GITHUB_SHA) continue;
+		return text(receipt.id, 'accepted submission ID');
+	}
+}
+
+function submissionBody(entry: Submission, provider: 'github' | 'gitlab') {
+	return {
+		schema_version: 1,
+		...entry,
+		provider,
+		repository: entry.repository.toLowerCase(),
+	};
 }
 
 export async function submit(
@@ -481,24 +516,7 @@ export async function submit(
 		throw new Error('OCI submission requires a SHA-256-pinned reference');
 	}
 	const token = await oidcToken(registryOrigin, environ, provider, http);
-	const body: Record<string, unknown> = 'asset' in entry
-		? {
-			schema_version: 1,
-			provider,
-			repository,
-			tag: entry.tag,
-			asset: entry.asset,
-			sha256: entry.sha256,
-			kind: entry.kind,
-		}
-		: {
-			schema_version: 2,
-			provider,
-			repository,
-			tag: entry.tag,
-			kind: entry.kind,
-			artifact: entry.artifact,
-		};
+	const body = submissionBody(entry, provider);
 	const response = await requestJSON(
 		`${registryOrigin}/v1/submissions`,
 		token,
@@ -690,9 +708,6 @@ export async function publishPackage(options: PublishOptions): Promise<void> {
 	) {
 		throw new Error('Timeout must be between 1 and 7200 seconds');
 	}
-	const notes = options.notesFile
-		? await readFile(options.notesFile, 'utf8')
-		: '';
 	const entry: Submission = options.kind === 'manifest'
 		? {
 			schema_version: 2,
@@ -711,7 +726,7 @@ export async function publishPackage(options: PublishOptions): Promise<void> {
 	if (options.kind === 'manifest' && !options.allowConfigProcesses) {
 		throw new Error('Process publication requires explicit --allow-config-processes consent');
 	}
-	await verifyCandidateReceipt(options.candidateReceipt, entry, options.actionlint, options.fixture);
+	const accepted = await verifyCandidateReceipt(options.candidateReceipt, entry, options.actionlint, options.fixture);
 	if (
 		process.env.GITHUB_ACTIONS === 'true'
 		&& (process.env.GITHUB_REF !== `refs/tags/${options.tag}`
@@ -720,15 +735,18 @@ export async function publishPackage(options: PublishOptions): Promise<void> {
 	) {
 		throw new Error('Publication must run for this repository and release tag');
 	}
-	// Check OIDC permissions before making the release public; obtain a fresh token for submission.
-	await oidcToken(registryOrigin, process.env);
-	await new GitHubPublisher(text(process.env.GH_TOKEN, 'GH_TOKEN')).publish(
-		options.repository,
-		options.tag,
-		pkg,
-		notes,
-	);
-	const identifier = await submit(entry, process.env);
+	const publisher = new GitHubPublisher(text(process.env.GH_TOKEN, 'GH_TOKEN'));
+	let identifier: string;
+	if (accepted) {
+		await publisher.verifyPublished(options.repository, options.tag, pkg);
+		identifier = accepted;
+	} else {
+		// Check OIDC permissions before making the release public; obtain a fresh token for submission.
+		await oidcToken(registryOrigin, process.env);
+		const notes = options.notesFile ? await readFile(options.notesFile, 'utf8') : '';
+		await publisher.publish(options.repository, options.tag, pkg, notes);
+		identifier = await submit(entry, process.env);
+	}
 	if (process.env.GITHUB_OUTPUT) {
 		await appendFile(
 			process.env.GITHUB_OUTPUT,
