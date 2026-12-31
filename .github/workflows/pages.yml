@@ -21,8 +21,9 @@ jobs:
     permissions: { contents: read }
     outputs:
       revision: ${{ steps.checkout.outputs.commit }}
-      timestamp: ${{ steps.export.outputs.timestamp }}
+      timestamp: ${{ steps.timestamp.outputs.timestamp }}
       artifact-id: ${{ steps.pages-artifact.outputs.artifact_id }}
+      download-counts-artifact-id: ${{ steps.download-counts.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         id: checkout
@@ -36,21 +37,22 @@ jobs:
         with: { no-cache: true }
       - name: Install workspace dependencies
         run: bun install --frozen-lockfile
+      - name: Record export timestamp
+        id: timestamp
+        run: printf 'timestamp=%s\n' "$(date -u +'%Y%m%dT%H%M%SZ')" >>"${GITHUB_OUTPUT}"
       - name: Export static registry
-        id: export
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          go run ./cmd/registry export \
-            --store registry/plugins \
-            --output dist \
-            --download-counts
-          printf 'timestamp=%s\n' "$(date -u +'%Y%m%dT%H%M%SZ')" >>"${GITHUB_OUTPUT}"
+        run: go run ./cmd/registry export
+          --store registry/plugins
+          --output dist
+          --download-counts
       - name: Build catalogue site from registry JSON
         run: bun site/cli.ts --input dist --output dist
       - name: Preserve download count observation
+        id: download-counts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: download-counts-${{ steps.export.outputs.timestamp }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: download-counts-${{ steps.timestamp.outputs.timestamp }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/downloads.json
           if-no-files-found: error
           retention-days: 90
@@ -58,7 +60,7 @@ jobs:
         run: cp schemas/*.schema.json dist/schemas/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         id: pages-artifact
-        with: { path: dist }
+        with: { path: dist, retention-days: 90 }
 
   deploy:
     needs: build
@@ -100,9 +102,9 @@ jobs:
           REVISION: ${{ needs.build.outputs.revision }}
           TIMESTAMP: ${{ needs.build.outputs.timestamp }}
           ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
+          run_url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}"
           created="${TIMESTAMP:0:4}-${TIMESTAMP:4:2}-${TIMESTAMP:6:2}T${TIMESTAMP:9:2}:${TIMESTAMP:11:2}:${TIMESTAMP:13:2}Z"
           printf '%s' "${GH_TOKEN}" | oras login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
           gzip -n -c artifact.tar >artifact.tar.gz
@@ -133,3 +135,24 @@ jobs:
           push-to-registry: false
           create-storage-record: false
           github-token: ${{ steps.app-token.outputs.token }}
+
+  cleanup:
+    needs: [build, deploy, publish]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - name: Delete published build artifacts
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          BUILD_OUTPUTS: ${{ toJSON(needs.build.outputs) }}
+        with:
+          script: |
+            const outputs = JSON.parse(process.env.BUILD_OUTPUTS);
+            const ids = [outputs["artifact-id"], outputs["download-counts-artifact-id"]].map(Number);
+            if (ids.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new Error("Missing or invalid build artifact ID");
+            for (const artifact_id of ids) {
+              await github.rest.actions.deleteArtifact({ ...context.repo, artifact_id }).catch(error => {
+                if (error.status !== 404) throw error;
+              });
+            }
