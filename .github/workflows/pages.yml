@@ -23,6 +23,7 @@ jobs:
       revision: ${{ steps.checkout.outputs.commit }}
       timestamp: ${{ steps.export.outputs.timestamp }}
       artifact-id: ${{ steps.pages-artifact.outputs.artifact_id }}
+      download-counts-artifact-id: ${{ steps.download-counts.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         id: checkout
@@ -48,6 +49,7 @@ jobs:
       - name: Build catalogue site from registry JSON
         run: bun site/cli.ts --input dist --output dist
       - name: Preserve download count observation
+        id: download-counts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: download-counts-${{ steps.export.outputs.timestamp }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -133,3 +135,26 @@ jobs:
           push-to-registry: false
           create-storage-record: false
           github-token: ${{ steps.app-token.outputs.token }}
+
+  cleanup:
+    needs: [build, deploy, publish]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - name: Delete published build artifacts
+        shell: node {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
+          DOWNLOAD_COUNTS_ARTIFACT_ID: ${{ needs.build.outputs.download-counts-artifact-id }}
+        run: |
+          const ids = [process.env.PAGES_ARTIFACT_ID, process.env.DOWNLOAD_COUNTS_ARTIFACT_ID];
+          if (!ids.every(id => /^[1-9]\d*$/.test(id ?? ""))) throw new Error("Missing or invalid build artifact ID");
+          for (const id of ids) {
+            const response = await fetch(`${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/actions/artifacts/${id}`, {
+              method: "DELETE",
+              headers: { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: "application/vnd.github+json" },
+            });
+            if (!response.ok && response.status !== 404) throw new Error(`Artifact ${id}: HTTP ${response.status}`);
+          }
