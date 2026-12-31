@@ -75,4 +75,4 @@ runs:
         env -u GOROOT go -C "${ACTION_PATH}/../adapters/actionlint" build -trimpath -o "${tools}/checker" .
         if [[ -z "${ACTIONLINT_REGISTRY_KIND}" ]]; then unset ACTIONLINT_REGISTRY_KIND; fi
         ACTIONLINT_REGISTRY_EXECUTABLE="${tools}/registry" ACTIONLINT_REGISTRY_STORE="${store}" ACTIONLINT_REGISTRY_CHECKER="${tools}/checker" \
-          bash "${ACTION_PATH}/../scripts/validate.sh" bun "${ACTION_PATH}/../actions/src/public-action-cli.ts" check
+          bash "${ACTION_PATH}/../scripts/validate.sh" bun "${ACTION_PATH}/../cli.ts" check

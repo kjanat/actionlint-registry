@@ -35,6 +35,8 @@ jobs:
         run: bun run typecheck
       - name: Test publisher and recovery commands
         run: bun run test
+      - name: Test installed npm package
+        run: bun scripts/pack-npm.ts npm-dist
       - name: Install Chromium for catalogue browser tests
         run: bun run --cwd site browser:install
       - name: Check catalogue site

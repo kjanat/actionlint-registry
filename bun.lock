@@ -5,7 +5,7 @@
     "": {
       "name": "@kjanat-actionlint/registry-tools",
       "dependencies": {
-        "@kjanat/dreamcli": "catalog:",
+        "@kjanat/dreamcli": "^5.10.0",
       },
       "devDependencies": {
         "@biomejs/biome": "catalog:",

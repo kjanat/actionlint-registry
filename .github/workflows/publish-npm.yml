@@ -1,0 +1,36 @@
+name: Publish npm package
+run-name: ${{ inputs.beepboop_title || github.workflow }}
+on:
+  workflow_dispatch:
+    inputs:
+      beepboop_execution_id:
+        required: true
+        type: string
+      beepboop_title:
+        required: false
+        type: string
+permissions: { contents: read, id-token: write }
+concurrency:
+  group: npm-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: kjanat/beepboop/actions/begin@v1
+        id: release
+        with:
+          execution-id: ${{ inputs.beepboop_execution_id }}
+          stream: cli
+          operation: promote
+      - uses: actions/checkout@v7
+        with: { ref: "${{ fromJSON(steps.release.outputs.context).sourceSha }}", persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: package.json }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24.x, registry-url: "https://registry.npmjs.org" }
+      - run: bun scripts/pack-npm.ts npm-dist
+      - uses: kjanat/beepboop/actions/publish@v1
+        with:
+          execution-id: ${{ inputs.beepboop_execution_id }}
+          npm-tarballs: npm-dist

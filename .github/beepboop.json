@@ -1,0 +1,25 @@
+{
+  "$schema": "https://beepboop.kjanat.dev/schema/v1.json",
+  "managers": ["npm", "workflow"],
+  "streams": {
+    "cli": {
+      "packages": ["pkg:npm/%40kjanat-actionlint/registry-tools"],
+      "mustPublish": ["pkg:npm/%40kjanat-actionlint/registry-tools"],
+      "credentials": ["npm-token"],
+      "versionScope": "one-for-stream",
+      "prepare": {
+        "strategy": "managed",
+        "workflow": { "file": "prepare-npm.yml", "ref": "refs/heads/master", "mode": "dispatch" }
+      },
+      "promote": {
+        "publishWhen": "approved-in-beepboop",
+        "workflow": {
+          "file": "publish-npm.yml",
+          "ref": "refs/heads/master",
+          "mode": "dispatch",
+          "publications": ["pkg:npm/%40kjanat-actionlint/registry-tools"]
+        }
+      }
+    }
+  }
+}

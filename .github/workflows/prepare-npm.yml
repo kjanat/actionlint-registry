@@ -1,0 +1,31 @@
+name: Prepare npm release
+run-name: ${{ inputs.beepboop_title || github.workflow }}
+on:
+  workflow_dispatch:
+    inputs:
+      beepboop_execution_id:
+        required: true
+        type: string
+      beepboop_title:
+        required: false
+        type: string
+permissions: { contents: read, id-token: write }
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: kjanat/beepboop/actions/begin@v1
+        id: release
+        with:
+          execution-id: ${{ inputs.beepboop_execution_id }}
+          stream: cli
+          operation: prepare
+      - uses: actions/checkout@v7
+        with: { ref: "${{ fromJSON(steps.release.outputs.context).sourceSha }}", persist-credentials: false }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: package.json }
+      - uses: kjanat/beepboop/actions/prepare@v1
+        with: { mode: apply, context: "${{ steps.release.outputs.context }}" }
+      - run: bun install --lockfile-only
+      - uses: kjanat/beepboop/actions/prepare@v1
+        with: { mode: submit, context: "${{ steps.release.outputs.context }}" }

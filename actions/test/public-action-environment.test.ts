@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
-const cli = resolve(import.meta.dir, '../src/public-action-cli.ts');
+const cli = resolve(import.meta.dir, '../../cli.ts');
 const digest = 'a'.repeat(64);
 const reference = `oci://ghcr.io/owner/plugin@sha256:${digest}`;
 const unusualPath = "absent path with spaces ' ; $HOME *";
@@ -64,4 +64,17 @@ test('publish preserves release sources, GitHub identity defaults and literal pa
 		ACTIONLINT_REGISTRY_SHA256: digest,
 		ACTIONLINT_REGISTRY_DIRECTORY: unusualPath,
 	})).toContain(`${unusualPath}/SHA256SUMS`);
+});
+
+test('public package bin points to the Bun shebang and excludes maintenance commands', () => {
+	const result = spawnSync(process.execPath, [cli, '--help'], { encoding: 'utf8' });
+	expect(result.status).toBe(0);
+	expect(result.stdout).toContain('submit');
+	expect(result.stdout).not.toContain('consume');
+	expect(result.stdout).not.toContain('status-actor');
+	const old = spawnSync(process.execPath, [resolve(import.meta.dir, '../src/public-action-cli.ts'), '--help'], {
+		encoding: 'utf8',
+	});
+	expect(old.status).toBe(0);
+	expect(old.stdout).toBe(result.stdout);
 });

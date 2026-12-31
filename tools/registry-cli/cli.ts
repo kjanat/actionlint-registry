@@ -1,6 +1,6 @@
 import { command, flag, group } from '@kjanat/dreamcli';
 import { claim, complete, createClient, recover } from '@/tools/registry-cli/consume.ts';
-import { publicActionCLI } from '@/actions/src/public-action-cli.ts';
+import { publicActionCLI } from '@/cli.ts';
 import { verifyPackage, waitForPublication } from '@/actions/src/publish.ts';
 import { authorizeStatus } from '@/tools/registry-cli/status-admin.ts';
 
