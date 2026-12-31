@@ -1,93 +1,141 @@
-# Check candidates, then publish
+# Publish an actionlint plugin
 
-Build and package once. Run the candidate check on those bytes in PR CI. The tag
-workflow downloads the package and receipt, publishes the same files, and checks
-their delivery. Testing a candidate requires no tag, GitHub release, OIDC credential
-or registry write access.
+Prepare a public GitHub or GitLab.com repository and a versioned plugin that meets
+the [metadata requirements](metadata.md). The plugin version must match the release
+tag (an optional leading lowercase `v` is ignored).
 
-## Local candidate check
+## GitHub Actions
 
-From a registry checkout with Bun and its Go toolchain installed:
+Choose how you want to publish:
 
-```sh
-bun install --frozen-lockfile --filter @kjanat-actionlint/registry-tools
-go build -o registry ./cmd/registry
-bun actions/src/public-action-cli.ts check \
-  --registry ./registry --actionlint /path/to/actionlint \
-  --artifact /path/to/artifacts/plugin.wasm \
-  --fixture /path/to/plugin/installation.ts \
-  --store registry/plugins --report candidate.json
+- **Use the shared actions** to check your plugin before release, publish the tested
+  package, and verify that users can install it.
+- **[Submit an existing release](#submit-an-existing-release)** if you already manage
+  the release or OCI image yourself.
+
+Use the same reviewed registry revision for the check and publish actions. To pin
+that revision, resolve `action/v1` with
+`git ls-remote https://github.com/kjanat/actionlint-registry refs/tags/action/v1`
+and use the full commit SHA (with the comment `# action/v1` for Renovate).
+
+### Publish a Wasm release asset
+
+1. Enable immutable releases in your repository settings.
+2. Build your plugin into `artifacts/plugin.wasm`. Include a `SHA256SUMS` file in
+   `artifacts/` listing every other file in the directory, with lowercase SHA-256
+   followed by two spaces and the filename.
+3. Write an [installation fixture](#behavioral-fixture) and run the candidate check
+   on your package. Run this check in PR CI as well; it needs no publishing permissions.
+4. Publish from a workflow on the release tag with `contents: write` and
+   `id-token: write`.
+
+Add these steps to your tag workflow after checkout and packaging:
+
+```yaml
+- uses: kjanat/actionlint-registry/check@<reviewed-commit-sha> # action/v1
+  id: candidate
+  with:
+    fixture: test/installation.ts
+- uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha> # action/v1
+  with:
+    sha256: ${{ steps.candidate.outputs.sha256 }}
+    candidate-receipt: candidate.json
+    actionlint: ${{ steps.candidate.outputs.actionlint }}
+    fixture: test/installation.ts
 ```
 
-The check uses the registry inspector and catalogue exporter, including existing
-plugin/version identity checks. It installs from a temporary local catalogue into
-a fresh project and cache. Actionlint creates the configuration and cache
-through `plugin install`; the harness does not write installed state itself.
+This example publishes a Wasm component. For a core module, add `kind: core` to
+both steps. For a different filename, set `artifact` to its path in the check
+step and `asset` to its filename in the publish step.
 
-The fixture runs with the installed plugin. The check then removes the temporary
-catalogue, repeats the fixture, verifies that the configuration stayed unchanged,
-removes the cached artifact and requires a plugin error. For OCI, the artifact
-digest identifies the root manifest, rather than the primary Wasm or process
-manifest layer. Host processes receive a fresh home and cache and no inherited
-credentials. Inspection and installation can acquire public artifacts; fixture
-execution uses blocked HTTP proxies. The temporary
-directories are removed afterward.
+If you build and publish in separate jobs, upload the whole package and
+`candidate.json` as workflow artifacts and download them before publishing.
+Use the same host executable (save and restore it if building it yourself) and
+the same fixture. Pass the original candidate digest to the publish job; do not
+rebuild the package. By default both actions build the registry's pinned host.
 
-`candidate.json` records the artifact digest and metadata, host binary digest and
-version, fixture digest, named behavioral checks, installed version/digest and
-offline outcomes. A failed run cannot leave an old success receipt in place.
-Publisher authorization still requires OIDC. Store the receipt with the exact
-package in your workflow artifacts.
+The publish step creates the release, waits for registry admission and checks
+installation from the public catalogue. Preserve `publication.json` on failure;
+it contains the submission status and validator link. `installation.json` is
+written only after delivery verification succeeds. See [retrying a release](#resume-and-recovery)
+if the step fails.
 
-To inspect and export a candidate without running a host:
+### Publish a process manifest
 
-```sh
-./registry candidate --artifact plugin.wasm --store registry/plugins --output trial
+Use the Wasm workflow above with these changes:
+
+- Set `artifact: artifacts/plugin-manifest.json` in the check action, and
+  `asset: plugin-manifest.json` in the publish action.
+- Set `kind: manifest` and `allow-config-processes: true` in both actions.
+- Use a fixture that exercises your process plugin.
+
+Native processes run with host privileges. Only grant this consent for trusted
+plugin and fixture code.
+
+### Publish an OCI image
+
+Build and upload your image yourself. The registry actions accept a publicly
+retrievable, digest-pinned `oci://` reference, not a mutable image tag. The
+registry does not upload the image or create a release asset. Use
+`contents: read` and `id-token: write` in the release-tag workflow.
+
+```yaml
+- uses: kjanat/actionlint-registry/check@<reviewed-commit-sha> # action/v1
+  id: candidate
+  with:
+    oci: ${{ vars.PLUGIN_OCI_REFERENCE }}
+    fixture: test/installation.ts
+- uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha> # action/v1
+  with:
+    oci: ${{ vars.PLUGIN_OCI_REFERENCE }}
+    candidate-receipt: candidate.json
+    actionlint: ${{ steps.candidate.outputs.actionlint }}
+    fixture: test/installation.ts
 ```
 
-`trial` must be a new directory. Its catalogue is marked as candidate data and uses
-relative paths for local files, or preserves the pinned OCI reference. It cannot
-be merged into accepted registration records.
-Use the full check above to verify installation and behavior.
+Set `PLUGIN_OCI_REFERENCE` to a reference such as
+`oci://ghcr.io/owner/plugin@sha256:<64-lowercase-hex-digest>`. Do not combine
+`oci` with `asset`, `artifact` or `sha256`. All three execution kinds are
+supported; use the same kind and consent settings as for a release asset.
 
-### OCI checks before upload
+To check the image *before* uploading it, pass the local ORAS layout path as
+`oci-layout` to the check action. Use the intended public reference with the
+layout's root digest, then push those same bytes and verify the resulting digest.
+See [local OCI checks](#oci-checks-before-upload).
 
-Create a standard ORAS image layout from a packed process manifest, then test the
-pinned root without contacting an image registry:
+### Submit an existing release
 
-```sh
-oras push --oci-layout ./plugin-layout:trial \
-  --artifact-type application/vnd.actionlint.plugin.v1+json \
-  actionlint-provider.json:application/vnd.actionlint.tool-provider.v1+json
-digest="$(oras resolve --oci-layout ./plugin-layout:trial)"
-reference="oci://ghcr.io/owner/plugin@${digest}"
-bun actions/src/public-action-cli.ts check \
-  --registry ./registry --actionlint ./actionlint \
-  --oci "$reference" --oci-layout ./plugin-layout \
-  --fixture ./installation.ts --kind manifest --allow-config-processes \
-  --report candidate.json
+If your workflow already publishes the immutable release asset or OCI image,
+use the root action. It submits metadata only; it does not run the installation
+fixture or wait for admission.
+
+```yaml
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: kjanat/actionlint-registry@<reviewed-commit-sha> # action/v1
+        with:
+          tag: v1.0.0
+          asset: plugin.wasm
+          sha256: ${{ vars.PLUGIN_SHA256 }}
+          kind: component
 ```
 
-The reference names the intended public destination. That image does not need to
-exist yet. The registry verifies the local graph with the same admission checks
-used for remote sources, including embedded descriptor data. With `--checker`,
-which the shared check action always passes, the compatibility checker runs on the
-primary layer of each platform, and a `failed` layer rejects the candidate. The
-registry snapshots only reachable verified blobs; the harness restores those portable bytes into its
-fresh cache, then uses ordinary host installation and behavior checks. Inspection,
-installation and fixture execution all run with blocked HTTP proxies.
+Set the digest to the checksum of the uploaded file. For an OCI image, replace
+`asset` and `sha256` with the pinned `oci` reference. Set `kind` to
+`core`, `component` or `manifest` as appropriate.
 
-After a successful check, upload the same layout with ORAS and verify its digest:
+Run this job on the release tag or the repository's current default branch. For
+a default-branch workflow, explicitly set the existing release tag. The
+`submission-id` output identifies the submission; `submission-status` may be
+`pending` or `validating` before publication completes.
 
-```sh
-oras cp --from-oci-layout ./plugin-layout:trial ghcr.io/owner/plugin:1.0.0
-test "$(oras resolve ghcr.io/owner/plugin:1.0.0)" = "$digest"
-```
-
-Pass the same pinned reference and `candidate.json` to the publish action. The
-publication tag must match the manifest's version. For Wasm, use `application/wasm`
-as the layer media type and omit native-process consent. The shared check action
-accepts the same `oci-layout` input; its path is a local build output.
+Full input and output references: [check](../check/action.yml),
+[publish](../publish/action.yml), [submit](../action.yml).
 
 ## Behavioral fixture
 
@@ -116,205 +164,54 @@ analysis, then uses the same probe after cache removal.
 `run` returns stdout; `runResult` also exposes stderr for assertions about expected failures.
 Both check the exit status, defaulting to zero.
 
-Both actions run the shipped `plugin-installation.fixture.ts` suite explicitly with `bun test`. The suite runs the publisher’s trusted fixture hooks in separate child processes. The clean
-environment is not an operating-system sandbox. Do not run an untrusted fixture
-in a privileged publication job. Guest plugins still run through the host's Wasm
-runtime and capability controls.
+A fixture is trusted code, not sandboxed. Do not use an untrusted fixture in a
+privileged publishing job.
 
-## GitHub Actions
+## Local candidate check
 
-[`check/action.yml`](../check/action.yml) builds the registry CLI and runs the local
-candidate check. Supply `artifact` or `oci`, plus `actionlint` and `fixture`;
-`report` defaults to `candidate.json`. Its `sha256` output identifies the tested
-release asset bytes or OCI root manifest. On tag refs it checks the candidate against
-the accepted records. On other refs it uses an empty store, so dependency updates that
-change the package bytes without a version bump still test installation and behavior.
+You can check before creating a tag or release. From a registry checkout with
+Bun and the Go toolchain installed:
 
-[`publish/action.yml`](../publish/action.yml) accepts:
-
-| Input                    | Purpose                                                                              |
-| ------------------------ | ------------------------------------------------------------------------------------ |
-| `directory`              | Packaged files, default `artifacts`; every file must appear in `SHA256SUMS`          |
-| `asset`                  | Distributed Wasm or process manifest filename                                        |
-| `sha256`                 | Exact release asset digest; for Wasm this comes from candidate check                 |
-| `oci`                    | Existing OCI reference pinned by `@sha256`; mutually exclusive with `asset`          |
-| `candidate-receipt`      | Successful candidate receipt for the exact release asset or OCI root                 |
-| `actionlint`, `fixture`  | Host (default: the registry checker's pinned actionlint) and fixture for both checks |
-| `allow-config-processes` | Explicit consent for native process fixture checks, default `false`                  |
-| `tag`, `repository`      | Existing tag and its public repository, defaulting to the workflow context           |
-| `kind`                   | `core`, `component`, or `manifest`, default `component`                              |
-| `notes-file`             | UTF-8 release notes; defaults to commit subjects since the previous release          |
-| `receipt`                | Publication progress file, default `publication.json`                                |
-| `timeout-seconds`        | Publication wait budget, default 1800                                                |
-
-The root, check and publish actions share the `action/v1` tag. To pin an action,
-resolve the tag with `git ls-remote https://github.com/kjanat/actionlint-registry refs/tags/action/v1`,
-review the commit, and use its full SHA with the comment `# action/v1`. Renovate
-can then track changes to the action ref. The ref covers the action implementations,
-their shared tooling and the plugin records that the check action reads on tag builds.
-
-Use the same reviewed registry revision for both actions. A Wasm publishing job
-needs `contents: write` and `id-token: write`, and must run on the existing release
-tag. Supply the exact host executable and fixture used by the candidate check;
-their digests are verified before any remote publication. Enable GitHub immutable
-releases before the first publication. The action creates
-a draft, uploads missing files, downloads and compares every asset, then makes the
-release public and confirms its immutable status. Different bytes under an existing
-asset name are an error; reruns never replace assets.
-
-If the host changes after admission, the publish action can resume delivery when
-its registry checkout contains the exact accepted submission. It compares all
-immutable release assets with the package and polls the original submission ID.
-It does not upload files or submit the release again. The fixture must still match.
-The candidate receipt keeps the original host; `installation.json` records the host
-that actually ran the delivery checks.
-
-After admission reports `published`, the action polls the public catalogue for up
-to ten minutes for the accepted package and exact release tag. Once visible, it
-installs that version and runs the same fixture and offline checks. The delivery check uses the actual release tag, including whether it starts
-with `v`.
-Repository capitalization and optional version prefixes do not change candidate identity.
-Upload `publication.json` even when the job fails: it records status and the
-validator run. `installation.json` is written after successful delivery verification.
-
-### Process manifests and OCI sources
-
-The local candidate check can exercise process manifest installation and offline
-behavior when you provide a fixture and explicitly set
-`allow-config-processes: true`. This flag passes `--allow-config-processes` to the
-fixture's actionlint checks. Process execution has native host privileges; review
-the publisher code and fixture before granting consent. The resulting receipt
-records that consent and the checks that passed. It is publisher-run evidence, not
-a general compatibility claim; the registry's Wasm compatibility adapter reports
-`process/1` as unsupported.
-
-For a process release, run the shared candidate check and publish action on the
-same package bytes. The explicit consent applies to both fixture runs:
-
-```yaml
-on:
-  push:
-    tags: ["v*"]
-permissions:
-  contents: write
-  id-token: write
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    steps:
-      # Build actionlint and the manifest package before these steps.
-      - uses: kjanat/actionlint-registry/check@<reviewed-commit-sha> # action/v1
-        id: candidate
-        with:
-          artifact: artifacts/plugin-manifest.json
-          kind: manifest
-          actionlint: bin/actionlint
-          fixture: test/process-fixture.ts
-          allow-config-processes: true
-          report: candidate.json
-      - uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha> # action/v1
-        with:
-          directory: artifacts
-          asset: plugin-manifest.json
-          sha256: ${{ steps.candidate.outputs.sha256 }}
-          candidate-receipt: candidate.json
-          actionlint: bin/actionlint
-          fixture: test/process-fixture.ts
-          kind: manifest
-          allow-config-processes: true
+```sh
+bun install --frozen-lockfile --filter @kjanat-actionlint/registry-tools
+go build -o registry-cli ./cmd/registry
+bun actions/src/public-action-cli.ts check \
+  --registry ./registry-cli --actionlint /path/to/actionlint \
+  --artifact /path/to/artifacts/plugin.wasm \
+  --fixture /path/to/plugin/installation.ts \
+  --store registry/plugins --report candidate.json
 ```
 
-For a release workflow that already uploaded the manifest, the smaller root action
-submits it with `contents: read` and `id-token: write`; it does not run a candidate
-fixture.
+Save the resulting receipt with your package for publication.
 
-Different plugin IDs can share an OCI repository and authenticated Git tag when
-their artifacts have distinct root digests. Each pinned root has its own submission;
-admission binds the inspected plugin ID and version to the accepted artifact and
-rejects replacement bytes. Identical retries retain their original receipt.
+### OCI checks before upload
 
-For a public digest-pinned OCI image, use `oci` instead of `artifact` for the
-candidate check. Pass that receipt and the same host and fixture to `publish`.
-The action does not upload an image or create a release asset. The authenticated
-repository, tag and commit still come from the CI OIDC identity for this
-build-and-publish action, which requires the release-tag ref. The OCI source
-must be publicly retrievable for registry admission. The OCI digest is the
-publication's canonical artifact digest, while the source stays recorded as an OCI
-reference:
+Create a standard ORAS image layout from a packed process manifest, then test the
+pinned root without contacting an image registry:
 
-```yaml
-on:
-  push:
-    tags: ["v*"]
-permissions:
-  contents: read
-  id-token: write
-jobs:
-  register:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: kjanat/actionlint-registry@<reviewed-commit-sha> # action/v1
-        with:
-          oci: oci://ghcr.io/owner/plugin@sha256:<64-lowercase-hex-digest>
-          kind: component
+```sh
+oras push --oci-layout ./plugin-layout:trial \
+  --artifact-type application/vnd.actionlint.plugin.v1+json \
+  actionlint-provider.json:application/vnd.actionlint.tool-provider.v1+json
+digest="$(oras resolve --oci-layout ./plugin-layout:trial)"
+reference="oci://ghcr.io/owner/plugin@${digest}"
+bun actions/src/public-action-cli.ts check \
+  --registry ./registry-cli --actionlint ./actionlint \
+  --oci "$reference" --oci-layout ./plugin-layout \
+  --fixture ./installation.ts --kind manifest --allow-config-processes \
+  --report candidate.json
 ```
 
-`oci` cannot be combined with `asset` or `sha256`. OCI supports all three execution
-kinds when the image contains the corresponding declaration. The publication page
-reports OCI references without download links or asset download counts. The root
-action above performs submission only. To exercise OCI installation and behavior,
-use the same pinned reference in the shared check and publish actions:
+The reference names your intended public destination. After the check passes,
+upload the same layout and verify its digest:
 
-```yaml
-- uses: kjanat/actionlint-registry/check@<reviewed-commit-sha> # action/v1
-  with:
-    oci: ${{ vars.PLUGIN_OCI_REFERENCE }}
-    actionlint: bin/actionlint
-    fixture: test/installation.ts
-- uses: kjanat/actionlint-registry/publish@<reviewed-commit-sha> # action/v1
-  with:
-    oci: ${{ vars.PLUGIN_OCI_REFERENCE }}
-    candidate-receipt: candidate.json
-    actionlint: bin/actionlint
-    fixture: test/installation.ts
-    kind: component
+```sh
+oras cp --from-oci-layout ./plugin-layout:trial ghcr.io/owner/plugin:1.0.0
+test "$(oras resolve ghcr.io/owner/plugin:1.0.0)" = "$digest"
 ```
 
-These actions verify the exact root digest, installed package identity and
-configuration, offline fixture results and rejection of a missing cached root.
-Publication then verifies delivery through the public registry with the same
-fixture. For process manifests, supply `kind: manifest` and
-`allow-config-processes: true` to both actions. These receipts are publisher-side
-evidence for the selected host; registry admission still does not execute plugins
-or certify compatibility with other host revisions.
-
-The root [`action.yml`](../action.yml) remains the smaller submission-only entry
-point for publishers with an existing release workflow. It returns the submission
-ID and current state; `pending` and `validating` require further observation.
-For GitHub, run it on the release tag or the repository’s current default branch.
-When running on the default branch, set `tag` to the existing release you are
-submitting. The Worker reads the default branch from the Git remote’s `HEAD`
-symbolic reference using `git-remote-refs`. The signed OIDC token supplies the
-repository ID, owner ID and public visibility. Admission verifies those IDs and
-the current default branch against GitHub before accepting the release. Other branches are
-rejected. The receipt retains the workflow commit separately from the release
-commit, so a newer default-branch workflow can submit an older release.
-The build-and-publish action described above still requires the release-tag ref.
-
-The Git lookup uses no GitHub REST metadata request. It has a five-second timeout
-and a 64 KiB limit for each response, and rejects redirects. Tag submissions skip
-the lookup. Existing submission quotas and token replay checks still apply.
-
-If the default branch changes while a submission is waiting for admission, submit
-the identical release metadata again from the new default branch with a fresh
-OIDC token. A rejected or exhausted submission can then receive a new authorization
-receipt and repeat all admission checks. Published records and active validator
-leases remain unchanged. Artifact bytes, publisher quotas and token replay checks
-still apply.
-
-A component rejected by the [retired validator](https://github.com/kjanat/actionlint-registry/commit/7e9a88157104ec3411a99c9189b4322869548767)
-can be submitted again with fresh publisher OIDC and identical metadata. The
-registry queues a full admission check once for that validator revision.
+Pass the pinned reference and candidate receipt to the publish action. For Wasm,
+use the `application/wasm` layer media type and omit native-process consent.
 
 ## GitLab.com
 
@@ -346,27 +243,66 @@ register:
 
 ## Resume and recovery
 
-Observe a submission without uploading or submitting again:
+Rerun the release workflow with the original package, candidate receipt and fixture.
+Existing release assets cannot be replaced. If an already accepted release is only
+waiting for delivery verification and the registry has recorded the exact accepted
+release, the publish action can resume with a newer host. If admission has not
+accepted it and the host changed, rerun the candidate check using that host first.
+
+To observe a previous submission without submitting or uploading anything again,
+run this from an installed registry checkout:
 
 ```sh
 bun tools/registry-cli/cli.ts wait --id SUBMISSION_UUID --sha256 ARTIFACT_SHA256 \
   --receipt publication.json --timeout-seconds 1800
 ```
 
-The waiter retries network failures, HTTP 408/429 and server errors until its
-deadline, respecting `Retry-After`. It prints validator links while work is active.
-An exhausted wait fails; it does not report the release as published.
+If a submission fails after infrastructure retries, submit identical metadata
+again with fresh publisher OIDC. If the default branch changed while admission
+was pending, rerun submission from the new default branch. A component rejected
+by the [retired validator](https://github.com/kjanat/actionlint-registry/commit/7e9a88157104ec3411a99c9189b4322869548767)
+can also be resubmitted with identical metadata and fresh publisher OIDC.
 
-The admission workflow rejects invalid identities or conflicting accepted versions.
-Infrastructure failures release the exact claim for retry after 60 seconds, then
-120 seconds. After three failed attempts, resubmit identical metadata with fresh
-publisher OIDC to start a new attempt sequence. The original submission ID and
-accepted bytes stay unchanged. If workflow cleanup cannot run, lease expiry remains
-the fallback. See [admission recovery](github-app.md#verify-the-integration).
+<details>
+<summary>How the candidate and delivery checks work</summary>
 
-Run `mise run deploy:worker` from the registry checkout before enabling the workflow's
-`consume recover` step; that step calls the Worker's `/v1/claims/:id/retry` endpoint.
+The candidate check installs the plugin in a fresh project and cache using a
+temporary catalogue. Tag checks use the accepted registry records; checks on
+other refs use an empty store. The fixture runs against the installed plugin and
+again offline, with a final check that missing cached bytes are rejected. The
+configuration must remain unchanged. OCI checks bind the root manifest digest;
+local OCI layouts are inspected and only reachable verified blobs enter the cache.
 
-Candidate checks test local artifact behavior and installation. GitHub permissions,
-immutable-release settings and public catalogue delivery are checked during actual
-publication; testing local bytes does not require invoking those remote mutations.
+The fixture runs in a child process with a clean environment and blocked HTTP
+proxies, not an operating-system sandbox. The candidate receipt records the
+artifact, host and fixture digests, behavior checks and offline results. It
+describes the tested host rather than certifying compatibility with other hosts.
+
+Publication checks the original artifact, fixture and host, verifies immutable
+release bytes, submits with OIDC, waits for admission, then polls the catalogue
+for up to ten minutes. For an accepted release with a changed host it verifies
+the immutable assets, waits on the original submission ID without submitting
+again, then runs delivery verification. The original candidate receipt stays
+unchanged; the delivery receipt identifies the host that actually ran the tests.
+
+</details>
+
+<details>
+<summary>Registry authorization and recovery internals</summary>
+
+Admission authenticates the publisher from OIDC, verifies repository and owner IDs,
+release metadata and immutable digests, and rejects conflicting accepted versions.
+The submission-only action verifies default-branch authorization using the
+remote Git HEAD symbolic ref; tag submissions skip that lookup. A receipt records
+the workflow and release commits separately. For OCI, distinct package IDs can
+share a repository and release tag with distinct pinned roots; identical retries
+retain their original submission identity.
+
+The waiter retries transport errors, HTTP 408/429 and server errors until its
+deadline. The validator releases infrastructure failures for retry after 60 and
+120 seconds; after three failed attempts a fresh publisher submission can start
+another attempt sequence. Published records and active leases remain unchanged.
+See [admission recovery](github-app.md#verify-the-integration) and
+[contributor deployment instructions](../CONTRIBUTING.md#worker-deployment).
+
+</details>
