@@ -144,12 +144,11 @@ jobs:
     steps:
       - name: Delete published build artifacts
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          ARTIFACT_IDS: ${{ format('[{0},{1}]', needs.build.outputs.artifact-id, needs.build.outputs.download-counts-artifact-id) }}
         with:
           script: |
-            for (const artifact_id of [
-              ${{ fromJSON(needs.build.outputs.artifact-id) }},
-              ${{ fromJSON(needs.build.outputs.download-counts-artifact-id) }},
-            ]) {
+            for (const artifact_id of JSON.parse(process.env.ARTIFACT_IDS)) {
               await github.rest.actions.deleteArtifact({ ...context.repo, artifact_id }).catch(error => {
                 if (error.status !== 404) throw error;
               });
