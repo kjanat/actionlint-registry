@@ -1,16 +1,33 @@
 {
   "name": "@kjanat-actionlint/registry-tools",
-  "private": true,
+  "version": "0.1.0",
+  "description": "Check candidates and publish actionlint plugins",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kjanat/actionlint-registry.git"
+  },
+  "license": "MIT",
   "type": "module",
+  "bin": {
+    "actionlint-registry": "./actions/src/public-action-cli.ts"
+  },
+  "files": [
+    "actions/src",
+    "tsconfig.json"
+  ],
   "workspaces": {
-    "packages": ["site", "worker"],
+    "packages": [
+      "site",
+      "worker"
+    ],
     "catalog": {
       "@biomejs/biome": "2.6.12",
       "@kjanat/dreamcli": "^5.10.0",
       "@types/bun": "1.5.0",
       "@types/node": "26.6.12",
       "runner-run": "^0.28.0",
-      "typescript": "7.1.2"
+      "typescript": "7.1.2",
+      "yaml-schema-lint": "2.1.0"
     },
     "catalogs": {
       "site": {
@@ -39,7 +56,13 @@
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "yaml-schema-lint": "2.1.0"
+    "yaml-schema-lint": "catalog:"
   },
-  "packageManager": "bun@1.5.0"
+  "packageManager": "bun@1.5.0",
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }

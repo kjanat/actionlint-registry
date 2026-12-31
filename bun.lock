@@ -12,7 +12,7 @@
         "@types/bun": "catalog:",
         "@types/node": "catalog:",
         "typescript": "catalog:",
-        "yaml-schema-lint": "2.1.0",
+        "yaml-schema-lint": "catalog:",
       },
     },
     "site": {
@@ -52,6 +52,7 @@
     "@types/node": "26.6.12",
     "runner-run": "^0.28.0",
     "typescript": "7.1.2",
+    "yaml-schema-lint": "2.1.0",
   },
   "catalogs": {
     "site": {

@@ -459,6 +459,12 @@ export async function verifyCandidateReceipt(
 }
 
 async function acceptedSubmission(entry: Submission, store: string): Promise<string | undefined> {
+	try {
+		await lstat(store);
+	} catch (error) {
+		if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return;
+		throw error;
+	}
 	const tag = createHash('sha256').update(entry.tag).digest('hex');
 	const expected = submissionBody(entry, 'github');
 	for await (const path of new Bun.Glob(`*/versions/${tag}.json`).scan(store)) {
