@@ -143,18 +143,18 @@ jobs:
     permissions: { actions: write }
     steps:
       - name: Delete published build artifacts
-        shell: node {0}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:
-          GH_TOKEN: ${{ github.token }}
           PAGES_ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
           DOWNLOAD_COUNTS_ARTIFACT_ID: ${{ needs.build.outputs.download-counts-artifact-id }}
-        run: |
-          const ids = [process.env.PAGES_ARTIFACT_ID, process.env.DOWNLOAD_COUNTS_ARTIFACT_ID];
-          if (!ids.every(id => /^[1-9]\d*$/.test(id ?? ""))) throw new Error("Missing or invalid build artifact ID");
-          for (const id of ids) {
-            const response = await fetch(`${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/actions/artifacts/${id}`, {
-              method: "DELETE",
-              headers: { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: "application/vnd.github+json" },
-            });
-            if (!response.ok && response.status !== 404) throw new Error(`Artifact ${id}: HTTP ${response.status}`);
-          }
+        with:
+          script: |
+            const ids = [process.env.PAGES_ARTIFACT_ID, process.env.DOWNLOAD_COUNTS_ARTIFACT_ID];
+            if (!ids.every(id => /^[1-9]\d*$/.test(id ?? "") && Number.isSafeInteger(Number(id)))) throw new Error("Missing or invalid build artifact ID");
+            for (const id of ids) {
+              try {
+                await github.rest.actions.deleteArtifact({ ...context.repo, artifact_id: Number(id) });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+              }
+            }
