@@ -13,7 +13,7 @@ for (const name of ['claim', 'complete', 'recover']) {
 			root,
 			{ ...process.env, NO_COLOR: '1' },
 		);
-		assert.ok(stdout.split('\n').includes(`Usage: actionlint-registry consume ${name} [flags]`));
+		assert.equal(stdout.split('\n')[0]?.trim(), `Usage: actionlint-registry consume ${name} [flags]`);
 		assert.equal(stderr, '');
 	});
 }

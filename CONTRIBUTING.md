@@ -75,16 +75,3 @@ Compatible changes to the public actions on `master` advance the lightweight
 `action/v1` tag automatically. For a breaking change, increment
 `.github/action-major-version` in the same commit as the change. The workflow
 then creates the new major tag and preserves the previous major's target.
-
-## Release the npm CLI
-
-The `cli` Beepboop stream publishes `@kjanat-actionlint/registry-tools` to npm.
-The publish workflow tests the packed tarball in a fresh project and passes that
-exact tarball to the shared Beepboop publish action. No npm publication starts
-on a normal push.
-
-For the first release, ensure the npm scope exists and grant the stream an npm
-credential authorized to create the package. Configure npm trusted publishing for
-repository `kjanat/actionlint-registry`, workflow `publish-npm.yml`, with no
-environment, when available. Start the release through Beepboop after onboarding
-and approve promotion.

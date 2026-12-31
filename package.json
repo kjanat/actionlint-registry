@@ -1,7 +1,7 @@
 {
   "name": "@kjanat-actionlint/registry-tools",
   "version": "0.1.0",
-  "description": "Check and publish actionlint plugins",
+  "description": "Check candidates and publish actionlint plugins",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kjanat/actionlint-registry.git"

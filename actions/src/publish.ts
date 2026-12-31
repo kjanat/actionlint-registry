@@ -459,7 +459,6 @@ export async function verifyCandidateReceipt(
 }
 
 async function acceptedSubmission(entry: Submission, store: string): Promise<string | undefined> {
-	// The distributed CLI does not ship a stale snapshot of registry records.
 	try {
 		await lstat(store);
 	} catch (error) {

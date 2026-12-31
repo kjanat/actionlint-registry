@@ -22,11 +22,11 @@ test('path filters start at the repository root without a leading slash', () => 
 });
 
 test('action filters cover the public CLI dependency graph and exclude registry maintenance', async () => {
-	const files = new Set(['cli.ts', 'actions/src/public-action-cli.ts']);
+	const files = new Set(['actions/src/public-action-cli.ts']);
 	const parser = new Bun.Transpiler({ loader: 'ts' });
 	for (const file of files) {
 		assert.ok(publishes(file), file);
-		const imports = parser.scanImports((await readFile(file, 'utf8')).replace(/^#![^\n]*\n/, ''));
+		const imports = parser.scanImports(await readFile(file, 'utf8'));
 		for (const { path } of imports) if (path.startsWith('@/')) files.add(path.slice(2));
 	}
 	for (const file of [

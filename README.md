@@ -46,15 +46,6 @@ Add this directive at the top of `.github/actionlint.toml` to use that schema.
 
 ## Publishing
 
-Run the public CLI directly from GitHub with Bun:
-
-```sh
-bunx 'kjanat/actionlint-registry' --help
-```
-
-The npm package `@kjanat-actionlint/registry-tools` provides the same
-`actionlint-registry` executable (Bun is required).
-
 Publish a release asset or OCI image. The registry verifies the publisher and
 artifact digest before listing the release. See the [metadata requirements](docs/metadata.md)
 and the publishing instructions for [GitHub Actions](docs/publishing.md#github-actions)

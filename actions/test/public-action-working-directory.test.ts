@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const registryCheckout = resolve(import.meta.dir, '../..');
-const publicCLI = join(registryCheckout, 'cli.ts');
+const publicCLI = join(registryCheckout, 'actions/src/public-action-cli.ts');
 const maintenanceCLI = join(registryCheckout, 'tools/registry-cli/cli.ts');
 
 for (const mode of ['composite action', 'direct invocation', 'maintenance CLI']) {

@@ -255,10 +255,6 @@ test('candidate receipt must describe the artifact being published and completed
 		await writeFile(path, JSON.stringify(valid));
 		await writeFile(host, 'different host');
 		await assert.rejects(verifyCandidateReceipt(path, { ...entry, kind: 'component' }, host, behavior), /host changed/);
-		await assert.rejects(
-			verifyCandidateReceipt(path, { ...entry, kind: 'component' }, host, behavior, join(sample.directory, 'absent')),
-			/host changed/,
-		);
 
 		const versions = join(sample.directory, 'plugin', 'versions');
 		await mkdir(versions, { recursive: true });

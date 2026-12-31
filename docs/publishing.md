@@ -176,7 +176,7 @@ Bun and the Go toolchain installed:
 ```sh
 bun install --frozen-lockfile --filter @kjanat-actionlint/registry-tools
 go build -o registry-cli ./cmd/registry
-bun cli.ts check \
+bun actions/src/public-action-cli.ts check \
   --registry ./registry-cli --actionlint /path/to/actionlint \
   --artifact /path/to/artifacts/plugin.wasm \
   --fixture /path/to/plugin/installation.ts \
@@ -196,7 +196,7 @@ oras push --oci-layout ./plugin-layout:trial \
   actionlint-provider.json:application/vnd.actionlint.tool-provider.v1+json
 digest="$(oras resolve --oci-layout ./plugin-layout:trial)"
 reference="oci://ghcr.io/owner/plugin@${digest}"
-bun cli.ts check \
+bun actions/src/public-action-cli.ts check \
   --registry ./registry-cli --actionlint ./actionlint \
   --oci "$reference" --oci-layout ./plugin-layout \
   --fixture ./installation.ts --kind manifest --allow-config-processes \

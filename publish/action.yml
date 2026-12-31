@@ -100,7 +100,7 @@ runs:
         ACTIONLINT_REGISTRY_TIMEOUT_SECONDS: ${{ inputs.timeout-seconds }}
         ACTIONLINT_REGISTRY_ALLOW_CONFIG_PROCESSES: ${{ case(inputs.allow-config-processes == 'true', 'true', 'false') }}
         GH_TOKEN: ${{ inputs.github-token }}
-      run: bun ./cli.ts publish
+      run: bun ./actions/src/public-action-cli.ts publish
     - name: Verify published installation and offline behavior
       shell: bash
       working-directory: ${{ github.action_path }}/..
@@ -110,4 +110,4 @@ runs:
         ACTIONLINT_REGISTRY_CANDIDATE_RECEIPT: ${{ inputs.candidate-receipt }}
         ACTIONLINT_REGISTRY_TAG: ${{ inputs.tag }}
         ACTIONLINT_REGISTRY_ALLOW_CONFIG_PROCESSES: ${{ case(inputs.allow-config-processes == 'true', 'true', 'false') }}
-      run: bash ./scripts/validate.sh bun ./cli.ts verify-installation
+      run: bash ./scripts/validate.sh bun ./actions/src/public-action-cli.ts verify-installation
