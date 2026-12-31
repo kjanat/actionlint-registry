@@ -69,7 +69,7 @@ test('a persisted alarm precedes acceptance; alarm failure leaves no submission'
 		},
 	);
 	expect(events).toEqual(['alarm', 'submit']);
-	expect(
+	await expect(
 		submitWithWakeup(
 			async () => {
 				throw new Error('The alarm could not be persisted.');
@@ -194,10 +194,10 @@ test('failed dispatch reserves exponential backoff before network and stops afte
 	expect(outbox.next(1030)).toBeNull();
 });
 
-test('an alarm failure does not consume a dispatch attempt', () => {
+test('an alarm failure does not consume a dispatch attempt', async () => {
 	const { inbox, outbox, database } = fixture();
 	inbox.submit(input, auth, 'hash', 100);
-	expect(
+	await expect(
 		dispatchNotification(outbox, async () => {
 			throw new Error('The alarm could not be persisted.');
 		}, async () => {
