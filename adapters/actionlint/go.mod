@@ -7,26 +7,26 @@ toolchain go1.27.5
 tool actionlint.kjanat.dev/v2/cmd/actionlint
 
 require (
-	actionlint.kjanat.dev/v2 v2.0.0-20261216131006-07d2d2189c83
+	actionlint.kjanat.dev/v2 v2.0.0-20261230192658-8245a0ed1b1b
 	golang.org/x/mod v0.44.0
 )
 
 require (
-	github.com/bmatcuk/doublestar/v4 v4.10.7 // indirect
+	github.com/bmatcuk/doublestar/v4 v4.10.9 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/fatih/color v1.19.0 // indirect
-	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
+	github.com/go-viper/mapstructure/v2 v2.6.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/itchyny/gojq v0.12.21 // indirect
 	github.com/itchyny/timefmt-go v0.1.9 // indirect
-	github.com/kjanat/git-remote-refs/go v0.4.0 // indirect
+	github.com/kjanat/git-remote-refs v0.9.1 // indirect
 	github.com/kjanat/go-yaml/v4 v4.0.0-rc.7 // indirect
-	github.com/kjanat/wacogo v0.7.0 // indirect
-	github.com/kjanat/wazero v1.12.3 // indirect
+	github.com/kjanat/wacogo v0.8.0 // indirect
+	github.com/kjanat/wazero v1.12.4 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
-	github.com/mattn/go-runewidth v0.0.33 // indirect
-	github.com/mattn/go-shellwords v1.0.17 // indirect
+	github.com/mattn/go-runewidth v0.0.34 // indirect
+	github.com/mattn/go-shellwords v1.0.18 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
 	github.com/oras-project/oras-go/v3 v3.1.0 // indirect

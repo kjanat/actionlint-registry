@@ -83,12 +83,12 @@ test('preflight authorization failures include a fixed machine-readable code', a
 	});
 });
 
-test('HTTP JSON decoding enforces content type, size and valid UTF-8', () => {
+test('HTTP JSON decoding enforces content type, size and valid UTF-8', async () => {
 	const url = `${policy.REGISTRY_ORIGIN}/v1/submissions`;
-	expect(
+	await expect(
 		body(new Request(url, { method: 'POST', body: '{}' })),
 	).rejects.toThrow('Set the Content-Type header to application/json.');
-	expect(
+	await expect(
 		body(
 			new Request(url, {
 				method: 'POST',
@@ -97,7 +97,7 @@ test('HTTP JSON decoding enforces content type, size and valid UTF-8', () => {
 			}),
 		),
 	).rejects.toThrow('The request body exceeds 16 KiB.');
-	expect(
+	await expect(
 		body(
 			new Request(url, {
 				method: 'POST',
