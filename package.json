@@ -9,10 +9,9 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "actionlint-registry": "./cli.ts"
+    "actionlint-registry": "./actions/src/public-action-cli.ts"
   },
   "files": [
-    "cli.ts",
     "actions/src",
     "tsconfig.json"
   ],
@@ -27,7 +26,8 @@
       "@types/bun": "1.5.0",
       "@types/node": "26.6.12",
       "runner-run": "^0.28.0",
-      "typescript": "7.1.2"
+      "typescript": "7.1.2",
+      "yaml-schema-lint": "2.1.0"
     },
     "catalogs": {
       "site": {
@@ -56,7 +56,7 @@
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "yaml-schema-lint": "2.1.0"
+    "yaml-schema-lint": "catalog:"
   },
   "packageManager": "bun@1.5.0",
   "engines": {

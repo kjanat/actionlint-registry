@@ -1,4 +1,7 @@
+#!/usr/bin/env bun
+
 import { cli, command, flag } from '@kjanat/dreamcli';
+import manifest from '../../package.json' with { type: 'json' };
 import type { CheckOptions } from '@/actions/src/check.ts';
 import { checkCandidate, checkPublished } from '@/actions/src/check.ts';
 import { prepareFixture, verifyFixture } from '@/actions/src/fixture.ts';
@@ -504,5 +507,9 @@ if (import.meta.main) {
 	if (process.env.GITHUB_ACTION_PATH && process.env.GITHUB_WORKSPACE) {
 		process.chdir(process.env.GITHUB_WORKSPACE);
 	}
-	await publicActionCLI.run();
+	await publicActionCLI
+		.manifest(manifest)
+		.links({ version: `https://www.npmjs.com/package/${manifest.name}/v/${manifest.version}` })
+		.help({ commandHeader: true })
+		.run();
 }
