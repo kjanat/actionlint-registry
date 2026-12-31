@@ -1,0 +1,184 @@
+{
+  "record_version": 2,
+  "artifact": {
+    "kind": "component",
+    "sha256": "b265ba2305bad27b19c4ff083ab776d42c234b4a68a137f77fbb27c5b38dba58",
+    "plugin_id": "shellcheck-rs",
+    "plugin_version": "0.4.0",
+    "repository": "https://github.com/kjanat/actionlint-plugin-shellcheck",
+    "contract": "kjanat:actionlint/analyzer@0.2.0#sha256=287f569cb6587a23f2195f9d8398f370c32a2b21deed1fac42f3b56fd03c7c23",
+    "metadata": {
+      "capabilities": {
+        "filesystem": true,
+        "fixes": true,
+        "network": false,
+        "source_annotations": true,
+        "source_files": true
+      },
+      "description": "ShellCheck for actionlint run steps as a WebAssembly component, built on rshellcheck",
+      "descriptor": {
+        "category": "correctness",
+        "description": "ShellCheck for actionlint run steps as a WebAssembly component, built on rshellcheck",
+        "documentation_url": "https://github.com/kjanat/actionlint-plugin-shellcheck",
+        "explanation": "Checks supported shell scripts with rshellcheck. The plugin follows source files only through read-only host grants and ignores rc files. Review fixes before applying them.",
+        "help": "Configure shell, disable, enable, extended-analysis and severity under lint.rules.plugins.shellcheck.options.",
+        "maturity": "",
+        "name": "shellcheck",
+        "options_schema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "properties": {
+            "disable": {
+              "description": "Exclude diagnostic codes, with or without the SC prefix. Use enable for optional checks.",
+              "examples": [
+                [
+                  "SC2086",
+                  "2154"
+                ]
+              ],
+              "items": {
+                "pattern": "^(SC)?[0-9]+$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "enable": {
+              "description": "Enable optional checks by exact name, or use all. Numeric diagnostic codes are not valid here.",
+              "examples": [
+                [
+                  "require-variable-braces",
+                  "clarify-parse-errors"
+                ],
+                [
+                  "all"
+                ]
+              ],
+              "items": {
+                "enum": [
+                  "all",
+                  "clarify-parse-errors",
+                  "add-default-case",
+                  "avoid-negated-conditions",
+                  "avoid-nullary-conditions",
+                  "check-extra-masked-returns",
+                  "check-set-e-suppressed",
+                  "check-unassigned-uppercase",
+                  "deprecate-which",
+                  "quote-safe-variables",
+                  "require-double-brackets",
+                  "require-double-equals",
+                  "require-variable-braces",
+                  "useless-use-of-cat"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "extended-analysis": {
+              "type": "boolean"
+            },
+            "external-sources": {
+              "description": "Follow source files in directories the host grants read-only access to.",
+              "type": "boolean"
+            },
+            "severity": {
+              "enum": [
+                "error",
+                "warning",
+                "info",
+                "style"
+              ],
+              "type": "string"
+            },
+            "shell": {
+              "description": "Select the dialect for a supported shell. A header directive takes precedence.",
+              "enum": [
+                "bash",
+                "sh",
+                "dash",
+                "ksh",
+                "busybox"
+              ],
+              "type": "string"
+            },
+            "source-path": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "ShellCheck plugin options",
+          "type": "object"
+        },
+        "provider": "rshellcheck",
+        "recommended": true,
+        "required_inputs": [
+          "scripts",
+          "invocations",
+          "execution"
+        ],
+        "subcategory": "scripts"
+      },
+      "engine": {
+        "name": "rshellcheck",
+        "version": "1.0.0"
+      },
+      "id": "shellcheck-rs",
+      "interface": "kjanat:actionlint/analyzer@0.2.0",
+      "languages": [
+        "shell"
+      ],
+      "license": "GPL-3.0-or-later",
+      "metadata_version": 1,
+      "name": "ShellCheck",
+      "plugin_version": "0.4.0",
+      "repository": "https://github.com/kjanat/actionlint-plugin-shellcheck",
+      "transport": "wasm-component",
+      "wit_sha256": "287f569cb6587a23f2195f9d8398f370c32a2b21deed1fac42f3b56fd03c7c23"
+    }
+  },
+  "submission": {
+    "schema_version": 1,
+    "provider": "github",
+    "repository": "kjanat/actionlint-plugin-shellcheck",
+    "tag": "v0.4.0",
+    "asset": "plugin.wasm",
+    "sha256": "b265ba2305bad27b19c4ff083ab776d42c234b4a68a137f77fbb27c5b38dba58",
+    "kind": "component"
+  },
+  "receipt": {
+    "schema_version": 1,
+    "id": "833fc50c-245f-4731-b1fa-78e0adc17c19",
+    "submission": {
+      "schema_version": 1,
+      "provider": "github",
+      "repository": "kjanat/actionlint-plugin-shellcheck",
+      "tag": "v0.4.0",
+      "asset": "plugin.wasm",
+      "sha256": "b265ba2305bad27b19c4ff083ab776d42c234b4a68a137f77fbb27c5b38dba58",
+      "kind": "component"
+    },
+    "identity": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "repo:kjanat@6353477/actionlint-plugin-shellcheck@1422095402:ref:refs/tags/v0.4.0",
+      "repository_id": "1422095402",
+      "owner_id": "6353477",
+      "repository": "kjanat/actionlint-plugin-shellcheck",
+      "ref": "refs/tags/v0.4.0",
+      "commit": "a7701432af20993f7eeaf7e8db5029e4e203cbe8",
+      "workflow": "kjanat/actionlint-plugin-shellcheck/.github/workflows/release.yml@refs/tags/v0.4.0",
+      "run_id": "52979570838:1"
+    },
+    "authorized_at": "2026-12-31T14:18:04Z"
+  },
+  "owner_id": 6353477,
+  "upstream_immutable": true,
+  "repository_id": 1422095402,
+  "release_id": 505448681,
+  "asset_id": 978445335,
+  "commit": "a7701432af20993f7eeaf7e8db5029e4e203cbe8",
+  "url": "https://github.com/kjanat/actionlint-plugin-shellcheck/releases/download/v0.4.0/plugin.wasm",
+  "published_at": "2026-12-31T14:18:03Z",
+  "accepted_at": "2026-12-31T14:19:16.176176064Z"
+}
