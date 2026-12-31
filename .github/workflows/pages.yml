@@ -145,10 +145,13 @@ jobs:
       - name: Delete published build artifacts
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:
-          ARTIFACT_IDS: ${{ format('[{0},{1}]', needs.build.outputs.artifact-id, needs.build.outputs.download-counts-artifact-id) }}
+          PAGES_ARTIFACT_ID: ${{ needs.build.outputs.artifact-id }}
+          DOWNLOAD_COUNTS_ARTIFACT_ID: ${{ needs.build.outputs.download-counts-artifact-id }}
         with:
           script: |
-            for (const artifact_id of JSON.parse(process.env.ARTIFACT_IDS)) {
+            const ids = [process.env.PAGES_ARTIFACT_ID, process.env.DOWNLOAD_COUNTS_ARTIFACT_ID].map(Number);
+            if (ids.some(id => !Number.isSafeInteger(id) || id <= 0)) throw new Error("Missing or invalid build artifact ID");
+            for (const artifact_id of ids) {
               await github.rest.actions.deleteArtifact({ ...context.repo, artifact_id }).catch(error => {
                 if (error.status !== 404) throw error;
               });
